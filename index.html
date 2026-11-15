@@ -254,6 +254,7 @@ select.chip.time{height:30px;font-size:13px;padding:0 24px 0 10px}
 .panel{background:var(--card);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);border:.5px solid var(--glass-edge);box-shadow:var(--hi);border-radius:24px;padding:16px}
 .panel h3{margin:0;font-size:20px;font-weight:700}
 .panel .sub{margin:4px 0 0}
+.li[data-ep]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .li{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:.5px solid var(--line)}
 .li:first-child{border-top:0}
 .li .t{flex:1;min-width:0}
@@ -1166,7 +1167,7 @@ function listsStrip() {
   if (!state.lists?.length) return "";
   const byId = Object.fromEntries(state.episodes.map((e) => [e.id, e]));
   return `<div class="lstrip-h"><span>Minhas listas</span><button data-go="watch">Ver e mudar</button></div><div class="lstrip">${state.lists.map((l) => {
-    const items = (l.fila_list_items || []).map((i) => byId[i.episode_id]).filter((e) => e && e.status !== "done");
+    const items = (l.fila_list_items || []).map((i) => byId[i.episode_id]).filter((e) => e && ["queue", "listening", "inbox"].includes(e.status));
     const sec = items.reduce((s, e) => s + (e.duration_sec || 0), 0);
     const name = l.title.replace(/^.*?Fila · /, "");
     return `<button class="lchip ${items.length ? "" : "off"}" data-go="watch" data-slug="${l.slug}"><b>${esc(name.replace(/ frescas$/i, ""))}</b><small>${items.length ? `${items.length} ep · ${fmtDur(sec)}` : "vazia"}</small></button>`;
@@ -1537,7 +1538,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-15 · 46</div>
+    <div class="hint">Versão 2026-11-15 · 47</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -1655,7 +1656,7 @@ function viewWatch() {
   setSub("Corrida, Natação, Hoje… · ↑ muda a ordem · ✕ tira da lista");
   const byId = Object.fromEntries(state.episodes.map((e) => [e.id, e]));
   return `<div class="grid">` + state.lists.map((l) => {
-    const items = (l.fila_list_items || []).sort((a, b) => a.position - b.position).map((i) => byId[i.episode_id]).filter((e) => e && e.status !== "done");
+    const items = (l.fila_list_items || []).sort((a, b) => a.position - b.position).map((i) => byId[i.episode_id]).filter((e) => e && ["queue", "listening", "inbox"].includes(e.status));
     const total = items.reduce((s, e) => s + (mins(e.duration_sec) || 0), 0);
     const feed = `${API}/feed/${l.slug}.xml?t=${LS.get("token", "")}`;
     const name = l.title.replace(/^.*?Fila · /, "");
@@ -1978,7 +1979,7 @@ function epSheet(e) {
   <div class="es-foot">
     ${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${I.ext}${isYT ? "YouTube" : "Podcasts"}</a>` : ""}
     ${!isYT && mode !== "done" ? (IS_MAC ? `<a class="btn" href="filailha://play#id=${e.id}">${I.play}Na ilha</a>` : `<button class="btn" data-act="play" data-id="${e.id}">${I.play}Ouvir</button>`) : ""}
-    <div class="grow"></div>${main}
+    <div class="grow"></div>${["queue", "inbox"].includes(mode) ? `<button class="mini" style="width:44px;height:44px" data-act="archive" data-id="${e.id}" aria-label="Arquivar" title="Arquivar">${I.archive}</button>` : ""}${main}
   </div>`;
 }
 function renderEp() {
@@ -2010,7 +2011,7 @@ function openActions(id) {
   const sep = `<div class="as-sep"></div>`;
   const rows = {
     queue: [it("done", I.check, "Ouvi"), ln, play, recentListening(e) ? it("no-resume", I.x, "Não continuar (tirar das listas)") : "", sep, lists, sep, it("drop", I.x, "Desisti (fica no histórico)", "warn"), sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
-    inbox: [it("keep", I.check, "Manter na Fila"), ln, play, sep, lists, sep, it("ep-open", I.list, "Ver detalhes"), it("dismiss", I.x, "Descartar", "warn")],
+    inbox: [it("keep", I.check, "Manter na Fila"), ln, play, sep, lists, sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
     done: [e.notion_page_id ? `<a class="act-i" href="https://www.notion.so/${e.notion_page_id.replace(/-/g, "")}" target="_blank" rel="noopener">${I.ext}<span>Abrir no Notion</span></a>` : it("notion", I.ext, "Enviar pro Notion"), ln, it("ep-open", I.list, "Ver detalhes")],
     archive: [it("restore", I.restore, "Restaurar"), it("done", I.check, "Ouvi"), ln, it("ep-open", I.list, "Ver detalhes")],
   }[mode];
@@ -2031,7 +2032,7 @@ $("#asheet").addEventListener("click", (ev) => {
   let t = null, sx = 0, sy = 0, fired = false;
   document.addEventListener("touchstart", (ev) => {
     fired = false; clearTimeout(t); t = null;
-    const c = ev.target.closest(".card[data-ep]");
+    const c = ev.target.closest(".card[data-ep],.li[data-ep]");
     if (!c || ev.touches.length > 1 || ev.target.closest("select,input,textarea") || c.closest("#asheet")) return;
     sx = ev.touches[0].clientX; sy = ev.touches[0].clientY;
     t = setTimeout(() => { t = null; fired = true; navigator.vibrate?.(12); openActions(c.dataset.ep); }, 480);
@@ -2039,9 +2040,9 @@ $("#asheet").addEventListener("click", (ev) => {
   document.addEventListener("touchmove", (ev) => { if (t && Math.hypot(ev.touches[0].clientX - sx, ev.touches[0].clientY - sy) > 10) { clearTimeout(t); t = null; } }, { passive: true });
   document.addEventListener("touchend", (ev) => { clearTimeout(t); t = null; if (fired && ev.cancelable) ev.preventDefault(); }, { passive: false });
   // depois do toque longo, o "clique" que o sistema manda ao soltar não pode abrir o episódio
-  document.addEventListener("click", (ev) => { if (fired) { fired = false; if (ev.target.closest(".card[data-ep]")) { ev.preventDefault(); ev.stopPropagation(); } } }, true);
+  document.addEventListener("click", (ev) => { if (fired) { fired = false; if (ev.target.closest(".card[data-ep],.li[data-ep]")) { ev.preventDefault(); ev.stopPropagation(); } } }, true);
   // Mac: clique com o botão direito abre o mesmo menu
-  document.addEventListener("contextmenu", (ev) => { const c = ev.target.closest(".card[data-ep]"); if (!c) return; ev.preventDefault(); openActions(c.dataset.ep); });
+  document.addEventListener("contextmenu", (ev) => { const c = ev.target.closest(".card[data-ep],.li[data-ep]"); if (!c) return; ev.preventDefault(); openActions(c.dataset.ep); });
 })();
 // Capas: tira o fundo cinza depois de carregar (senão aparece um contorno claro nas curvas)
 document.addEventListener("load", (ev) => { if (ev.target.tagName === "IMG") ev.target.classList.add("loaded"); }, true);
@@ -2235,7 +2236,11 @@ async function act(el) {
       let reason = el.dataset.reason;
       if (reason === "custom") { reason = $("#reason-text").value.trim(); if (!reason) return toast("Escreva o motivo"); }
       closeFilters();
-      const e = state.episodes.find((x) => x.id === id); patchLocal(id, { status: "archived" }); render();
+      const e = state.episodes.find((x) => x.id === id); patchLocal(id, { status: "archived" });
+      state.lists.forEach((l) => { l.fila_list_items = (l.fila_list_items || []).filter((i) => i.episode_id !== id); });
+      if (state.pickId === id) state.pickId = null;
+      if (state.ep === id) closeEp();
+      render();
       await api(`/episodes/${id}`, { status: "archived", reason });
       if (state.stats) state.stats.archived = (state.stats.archived || 0) + 1;
       if (state.archive && e) state.archive.unshift({ ...e, status: "archived", archived_at: new Date().toISOString(), archive_reason: reason });
