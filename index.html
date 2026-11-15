@@ -335,7 +335,9 @@ details summary::-webkit-details-marker{display:none}
 .empty .row{justify-content:center;flex-wrap:wrap}
 
 /* ---------- Sheet & toast ---------- */
-.scrim{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.22);-webkit-backdrop-filter:blur(7px) saturate(120%);backdrop-filter:blur(7px) saturate(120%);opacity:0;pointer-events:none;transition:opacity .3s}
+#fsheet .li{margin:0 -4px}
+#fsheet .ls-foot{display:flex;justify-content:center;margin-top:8px}
 .scrim.show{opacity:1;pointer-events:auto}
 .sheet{position:fixed;z-index:41;left:50%;bottom:max(14px, env(safe-area-inset-bottom));width:min(calc(100% - 20px),520px);border-radius:32px;padding:20px;transform:translate(-50%,calc(100% + 120px));visibility:hidden;transition:transform .35s cubic-bezier(.2,.9,.25,1),visibility 0s .35s}
 .sheet.show{transform:translate(-50%,0);visibility:visible;transition:transform .35s cubic-bezier(.2,.9,.25,1)}
@@ -515,6 +517,15 @@ async function api(path, body) {
   if (!r.ok || out.ok === false) throw new Error(out.error || "Erro " + r.status);
   return out;
 }
+// Toque leve: vibrate onde existe; no iPhone (Safari 18+), o clique num switch escondido dá o "tic" do sistema.
+const haptic = (() => { let lb; return (ms = 10) => {
+  if (navigator.vibrate) { navigator.vibrate(ms); return; }
+  try {
+    if (!lb) { lb = document.createElement("label"); lb.setAttribute("aria-hidden", "true"); lb.style.cssText = "position:fixed;left:-200px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none";
+      const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", ""); i.tabIndex = -1; lb.appendChild(i); document.body.appendChild(lb); }
+    lb.click();
+  } catch {}
+}; })();
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2800); }
 
 // Abre na hora com o que foi carregado da última vez (cópia local), e atualiza por trás.
@@ -812,7 +823,7 @@ function card(e, mode) {
     const sw = SWIPE[w.dataset.mode], [actName] = dx > 0 ? sw.right : sw.left, id = w.dataset.sid;
     if (actName !== "archive") { c.style.transform = `translateX(${dx > 0 ? 110 : -110}%)`; w.style.opacity = ".4"; }
     else { c.style.transform = ""; w.classList.remove("go-r", "go-l", "armed"); }
-    if (navigator.vibrate) navigator.vibrate(10);
+    haptic();
     const fake = { dataset: { act: actName, id, slug: state.swipeList }, disabled: false };
     if (actName === "list" && inList(state.swipeList, id)) { toast(`Já está em ${listName(state.swipeList)}`); c.style.transform = ""; w.style.opacity = ""; w.classList.remove("go-r","go-l","armed"); return; }
     await act(fake);
@@ -904,7 +915,7 @@ async function triDecide(id, to) {
     const { c, dx, dy } = d; d = null; const id = c.dataset.tid; window._tcMovedAt = Math.abs(dx) + Math.abs(dy) > 8 ? Date.now() : 0;
     if (Math.abs(dx) > 110) {
       c.style.transition = "transform .28s ease-out"; c.style.transform = `translate(${dx > 0 ? 140 : -140}%, 0) rotate(${dx > 0 ? 18 : -18}deg)`;
-      if (navigator.vibrate) navigator.vibrate(10);
+      haptic();
       setTimeout(() => triDecide(id, dx > 0 ? "queue" : "dismissed"), 200);
     } else if (dy < -110) {
       c.style.transition = "transform .28s ease-out"; c.style.transform = "translate(0,-130%)";
@@ -1538,7 +1549,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-15 · 47</div>
+    <div class="hint">Versão 2026-11-15 · 48</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -1655,15 +1666,16 @@ function viewWatch() {
   $("#filterbar").innerHTML = "";
   setSub("Corrida, Natação, Hoje… · ↑ muda a ordem · ✕ tira da lista");
   const byId = Object.fromEntries(state.episodes.map((e) => [e.id, e]));
-  return `<div class="grid">` + state.lists.map((l) => {
+  return `<div class="grid">` + state.lists.map((l) => `<div class="panel" id="list-${l.slug}" style="scroll-margin-top:16px">${listBody(l, byId)}</div>`).join("") + `</div>`;
+}
+function listBody(l, byId, inSheet) {
     const items = (l.fila_list_items || []).sort((a, b) => a.position - b.position).map((i) => byId[i.episode_id]).filter((e) => e && ["queue", "listening", "inbox"].includes(e.status));
     const total = items.reduce((s, e) => s + (mins(e.duration_sec) || 0), 0);
     const feed = `${API}/feed/${l.slug}.xml?t=${LS.get("token", "")}`;
     const name = l.title.replace(/^.*?Fila · /, "");
-    return `<div class="panel" id="list-${l.slug}" style="scroll-margin-top:16px">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+    return `${inSheet ? "" : `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
         <h3>${esc(name)}</h3><span class="sub">${items.length} · ${total ? fmtDur(total * 60) : "vazia"}</span>
-      </div>
+      </div>`}
       ${autoListRow(l.slug)}
       <div style="margin-top:6px">
       ${items.map((e, i) => `<div class="li" data-ep="${e.id}">
@@ -1679,9 +1691,22 @@ function viewWatch() {
         <div class="row"><button class="btn" data-act="copy" data-text="${esc(feed)}">${I.copy}Copiar link</button>
         <a class="btn" href="${esc(feed.replace(/^https:/, "podcast:"))}">Abrir no Podcasts</a></div>
         <div class="hint">No Podcasts: Biblioteca → ••• → Seguir um programa por URL. Faça uma vez só e ligue “Baixar episódios” pra ir pro Watch.</div>
-      </details>`}
-    </div>`;
-  }).join("") + `</div>`;
+      </details>`}`;
+}
+// Toque numa lista do topo da Fila: abre só ela numa folha, sem trocar de tela.
+function listSheet(slug) {
+  const l = state.lists.find((x) => x.slug === slug); if (!l) return "";
+  const byId = Object.fromEntries(state.episodes.map((e) => [e.id, e]));
+  const items = (l.fila_list_items || []).map((i) => byId[i.episode_id]).filter((e) => e && ["queue", "listening", "inbox"].includes(e.status));
+  const total = items.reduce((s, e) => s + (mins(e.duration_sec) || 0), 0);
+  return `<div class="es-grab" style="margin-top:-8px"></div>
+    <div class="sheet-h"><div><h3>${esc(l.title.replace(/^.*?Fila · /, ""))}</h3><div class="sub">${items.length} ep · ${total ? fmtDur(total * 60) : "vazia"}</div></div><button class="btn quiet" data-act="close-filters">Fechar</button></div>
+    <div class="fs-scroll">${listBody(l, byId, true)}<div class="ls-foot"><button class="btn quiet" data-go="watch">Ver todas as listas</button></div></div>`;
+}
+function openListSheet(slug) {
+  if (!state.autoLists) loadAutoLists();
+  const fs = $("#fsheet"); fs.dataset.kind = "list:" + slug; fs.innerHTML = listSheet(slug);
+  fs.style.transform = ""; fs.classList.add("show"); $("#scrim").classList.add("show"); haptic();
 }
 
 // ---------- Natação (fone OpenSwim Pro, modo MP3) ----------
@@ -1891,12 +1916,14 @@ function render() {
   $("#main").querySelectorAll(".grid").forEach((g) => g.classList.toggle("densegrid", state.dense));
   const db = $("#btn-dense"); db.innerHTML = state.dense ? I.expand : I.compact; db.title = state.dense ? "Visão normal" : "Visão compacta";
   db.style.display = ["queue", "inbox", "archive"].includes(state.tab) ? "" : "none";
-  if ($("#fsheet").classList.contains("show") && $("#fsheet").querySelector(".fs-scroll")) $("#fsheet").innerHTML = filterSheet();
+  const fsh = $("#fsheet"), fk = fsh.dataset.kind || "";
+  if (fsh.classList.contains("show") && fk.startsWith("list:")) { const sc = fsh.querySelector(".fs-scroll")?.scrollTop || 0; fsh.innerHTML = listSheet(fk.slice(5)); const n = fsh.querySelector(".fs-scroll"); if (n) n.scrollTop = sc; }
+  else if (fsh.classList.contains("show") && fsh.querySelector(".fs-scroll")) fsh.innerHTML = filterSheet();
   const tp = $("#theme-pick"); if (tp) tp.value = LS.get("theme", "");
 }
 
 // ---------- add sheet ----------
-function closeFilters() { $("#fsheet").classList.remove("show"); $("#scrim").classList.remove("show"); }
+function closeFilters() { $("#fsheet").dataset.kind = ""; $("#fsheet").classList.remove("show"); $("#scrim").classList.remove("show"); }
 // ---------- detalhe do episódio: folha de baixo (em vez de expandir o card) ----------
 // ---------- transcrição: do RSS do programa ou feita no Mac (Fila Ilha) ----------
 const TR = new Map(); // id → {state, segments, source, open, q, all}
@@ -1992,7 +2019,7 @@ function renderEp() {
 async function openEp(id) {
   const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
   closeFilters(); state.ep = id; renderEp();
-  $("#esheet").style.transform = ""; $("#esheet").classList.add("show"); $("#scrim").classList.add("show");
+  $("#esheet").style.transform = ""; haptic(); $("#esheet").classList.add("show"); $("#scrim").classList.add("show");
   if (e.description === undefined) { const d = await api(`/episodes/${id}`).catch(() => ({})); e.description = d.description || ""; if (state.ep === id) renderEp(); }
 }
 function closeEp() { state.ep = null; const el = $("#esheet"); el.classList.remove("show"); el.dataset.id = ""; if (!$("#fsheet").classList.contains("show") && !$("#sheet").classList.contains("show")) $("#scrim").classList.remove("show"); }
@@ -2035,7 +2062,7 @@ $("#asheet").addEventListener("click", (ev) => {
     const c = ev.target.closest(".card[data-ep],.li[data-ep]");
     if (!c || ev.touches.length > 1 || ev.target.closest("select,input,textarea") || c.closest("#asheet")) return;
     sx = ev.touches[0].clientX; sy = ev.touches[0].clientY;
-    t = setTimeout(() => { t = null; fired = true; navigator.vibrate?.(12); openActions(c.dataset.ep); }, 480);
+    t = setTimeout(() => { t = null; fired = true; haptic(12); openActions(c.dataset.ep); }, 480);
   }, { passive: true });
   document.addEventListener("touchmove", (ev) => { if (t && Math.hypot(ev.touches[0].clientX - sx, ev.touches[0].clientY - sy) > 10) { clearTimeout(t); t = null; } }, { passive: true });
   document.addEventListener("touchend", (ev) => { clearTimeout(t); t = null; if (fired && ev.cancelable) ev.preventDefault(); }, { passive: false });
@@ -2081,7 +2108,7 @@ document.addEventListener("load", (ev) => { if (ev.target.tagName === "IMG") ev.
 function openSheet(show) {
   if (!show) closeFilters();
   $("#sheet").classList.toggle("show", show); $("#scrim").classList.toggle("show", show);
-  if (show) setTimeout(() => $("#add-url").focus(), 250); else $("#add-url").blur();
+  if (show) { haptic(); setTimeout(() => $("#add-url").focus(), 250); } else $("#add-url").blur();
 }
 $("#btn-add").onclick = () => openSheet(true);
 $("#scrim").onclick = () => { closeActions(); closeEp(); openSheet(false); };
@@ -2223,12 +2250,12 @@ async function act(el) {
       state.lists = await api("/lists"); render();
       return toast(`${n} episódios na Fila · Hoje. Assine o feed na aba Watch.`);
     }
-    if (a === "open-filters") { $("#fsheet").innerHTML = filterSheet(); $("#fsheet").classList.add("show"); $("#scrim").classList.add("show"); return; }
+    if (a === "open-filters") { haptic(); $("#fsheet").dataset.kind = ""; $("#fsheet").innerHTML = filterSheet(); $("#fsheet").classList.add("show"); $("#scrim").classList.add("show"); return; }
     if (a === "close-filters") { closeFilters(); return; }
     if (a === "dense") { state.dense = !state.dense; LS.set("dense", state.dense); state.open = {}; return render(); }
     if (a === "archive") {
       const e = state.episodes.find((x) => x.id === id);
-      $("#fsheet").innerHTML = reasonSheet(e); $("#fsheet").classList.add("show"); $("#scrim").classList.add("show");
+      haptic(); $("#fsheet").dataset.kind = ""; $("#fsheet").innerHTML = reasonSheet(e); $("#fsheet").classList.add("show"); $("#scrim").classList.add("show");
       return;
     }
     if (a === "reason-other") { $("#reason-other").style.display = "flex"; $("#reason-text").focus(); return; }
@@ -2321,7 +2348,8 @@ document.addEventListener("click", (ev) => {
   const pd = ev.target.closest("[data-pickdur]");
   if (pd) { state.pickDur = pd.dataset.pickdur; LS.set("pickDur", state.pickDur); state.pickId = null; _pickSkip.clear(); return render(); }
   const go = ev.target.closest("[data-go]");
-  if (go) { state.tab = go.dataset.go; LS.set("tab", state.tab); window.scrollTo(0, 0); render(); if (go.dataset.slug) setTimeout(() => document.getElementById("list-" + go.dataset.slug)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60); return; }
+  if (go && go.dataset.slug && go.classList.contains("lchip")) { openListSheet(go.dataset.slug); return; }
+  if (go) { if ($("#fsheet").dataset.kind) closeFilters(); state.tab = go.dataset.go; LS.set("tab", state.tab); window.scrollTo(0, 0); render(); if (go.dataset.slug) setTimeout(() => document.getElementById("list-" + go.dataset.slug)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60); return; }
   const jb = ev.target.closest("[data-jump]");
   if (jb) { ev.preventDefault(); return jump(jb.dataset.jump, jb.dataset.v); }
   const t = ev.target.closest("[data-act]");
