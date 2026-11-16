@@ -407,6 +407,23 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
 #ilha .bar i{display:block;height:100%;border-radius:2px;background:var(--accent);width:0}
 #ilha input{flex:1;min-width:0;border:0;border-radius:10px;padding:7px 10px;background:var(--fill);font-size:13px;outline:none}
 #ilha .go{width:auto;border-radius:10px;padding:0 12px;background:var(--accent);color:var(--on-accent);font-size:13px}
+
+/* Cantos "squircle" (curva contínua, como os do iOS). Onde o navegador entende corner-shape (Chrome/Edge hoje), troca o canto
+   e aumenta um pouco o raio para o tamanho visual ficar igual; nos outros (Safari), fica o arredondado normal. Pílulas não mudam. */
+@supports (corner-shape: squircle) {
+  .card,.panel,.sheet,#esheet,.day,.art,.lchip,.stat,.archive-link,.player,.tc,.xt,.sw,.sw-bg,.reason-b,.feedurl,.tg,.act-i,.empty .ico,
+  .li img,.es-h img,.day-arts img,.player img,.xt .xa img,.tc-stamp,.card.dense,.card.dense .art{corner-shape:squircle}
+  .card,.panel,.day,.sw,.sw-bg{border-radius:34px}
+  .card.dense{border-radius:25px}
+  .sheet{border-radius:44px}
+  .art{border-radius:17px}.card.dense .art{border-radius:11px}
+  .lchip,.tg{border-radius:22px}
+  .stat,.archive-link,.xt{border-radius:28px}
+  .player{border-radius:30px}.tc{border-radius:38px}
+  .li img,.player img,.day-arts img,.xt .xa img{border-radius:14px}
+  .es-h img{border-radius:19px}.act-i,.feedurl,.tc-stamp{border-radius:17px}.reason-b{border-radius:19px}.empty .ico{border-radius:36px}
+  @media (max-width:600px){#esheet{border-radius:44px 44px 0 0}}
+}
 </style>
 </head>
 <body>
@@ -1549,7 +1566,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-15 · 48</div>
+    <div class="hint">Versão 2026-11-16 · 49</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
