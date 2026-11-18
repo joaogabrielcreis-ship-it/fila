@@ -339,8 +339,8 @@ details summary::-webkit-details-marker{display:none}
 #fsheet .li{margin:0 -4px}
 #fsheet .ls-foot{display:flex;justify-content:center;margin-top:8px}
 .scrim.show{opacity:1;pointer-events:auto}
-.sheet{position:fixed;z-index:41;left:50%;bottom:max(14px, env(safe-area-inset-bottom));width:min(calc(100% - 20px),520px);border-radius:32px;padding:20px;transform:translate(-50%,calc(100% + 120px));visibility:hidden;transition:transform .35s cubic-bezier(.2,.9,.25,1),visibility 0s .35s}
-.sheet.show{transform:translate(-50%,0);visibility:visible;transition:transform .35s cubic-bezier(.2,.9,.25,1)}
+.sheet{position:fixed;z-index:41;left:50%;bottom:max(14px, env(safe-area-inset-bottom));width:min(calc(100% - 20px),520px);border-radius:32px;padding:20px;transform:translate(-50%,calc(100% + 120px));visibility:hidden;transition:transform .24s cubic-bezier(.4,0,.8,.4),visibility 0s .24s}
+.sheet.show{transform:translate(-50%,0);visibility:visible;transition:transform .3s cubic-bezier(.22,1.12,.36,1)}
 .sheet h3{margin:0 0 4px;font-size:22px}
 #esheet{max-height:min(88vh,780px);display:flex;flex-direction:column;padding:0;overflow:hidden}
 @media (max-width:600px){#esheet{top:calc(env(safe-area-inset-top) + 10px);bottom:0;max-height:none;width:100%;border-radius:32px 32px 0 0}#esheet .es-foot{padding-bottom:max(16px, env(safe-area-inset-bottom))}}
@@ -372,8 +372,8 @@ button.pill.jump:active,button.shelf.jump:active,.show-link:active,.why-link:act
 .show-link,.why-link{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;text-align:left;cursor:pointer;letter-spacing:inherit;text-transform:inherit}.tc-top[data-ep]{cursor:grab}
 .es-foot{flex-wrap:nowrap}.es-foot .btn{white-space:nowrap}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translate(-50%,-220%);opacity:0;visibility:hidden;pointer-events:none;z-index:50;padding:12px 18px;border-radius:22px;font-size:15px;font-weight:600;max-width:92vw;transition:transform .35s cubic-bezier(.2,.9,.25,1)}
-.toast{transition:transform .35s cubic-bezier(.2,.9,.25,1),opacity .25s,visibility 0s .35s}
-.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;transition:transform .35s cubic-bezier(.2,.9,.25,1),opacity .2s}
+.toast{transition:transform .22s cubic-bezier(.4,0,.8,.4),opacity .2s,visibility 0s .22s}
+.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;transition:transform .28s cubic-bezier(.22,1.15,.36,1),opacity .15s}
 /* ---------- Ilha (mini player flutuante do Mac: ?ilha=1) ---------- */
 #ilha{display:none}
 html.ilha,html.ilha body{background:transparent!important;overflow:hidden;min-height:0;height:100%}
@@ -423,6 +423,18 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
   .li img,.player img,.day-arts img,.xt .xa img{border-radius:14px}
   .es-h img{border-radius:19px}.act-i,.feedurl,.tc-stamp{border-radius:17px}.reason-b{border-radius:19px}.empty .ico{border-radius:36px}
   @media (max-width:600px){#esheet{border-radius:44px 44px 0 0}}
+}
+
+/* Toque: tudo que se aperta afunda um pouco e volta (sensação de peso); botões pequenos têm área de toque maior que o desenho. */
+.mini,.lchip,.chip,.act-i,.day-min button,.li img{transition:transform .14s cubic-bezier(.3,1.4,.5,1)}
+.mini:active,.chip:active{transform:scale(.9)}
+.lchip:active{transform:scale(.96)}
+.mini{position:relative}
+.mini::after{content:"";position:absolute;inset:-6px;border-radius:50%}
+/* Quem pede menos movimento no iPhone (Ajustes → Acessibilidade → Movimento) recebe transições curtas, sem passar-e-voltar. */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;scroll-behavior:auto!important}
+  .scrim{transition:opacity .15s!important}
 }
 </style>
 </head>
@@ -1566,7 +1578,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-16 · 49</div>
+    <div class="hint">Versão 2026-11-18 · 50</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
