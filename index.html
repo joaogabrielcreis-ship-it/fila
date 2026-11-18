@@ -50,7 +50,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html,body{overflow-x:hidden;-webkit-text-size-adjust:100%}
 html{background:var(--bg);min-height:100%}
-body{margin:0;min-height:100vh;color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+body{margin:0;min-height:100vh;min-height:100dvh;color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
   background:
     radial-gradient(60vmax 50vmax at 100% -10%, var(--blob1), transparent 60%),
     radial-gradient(50vmax 50vmax at -10% 40%, var(--blob2), transparent 60%),
@@ -98,8 +98,8 @@ main{padding:6px 16px calc(120px + env(safe-area-inset-bottom));max-width:980px;
 .filters{display:flex;gap:8px;overflow-x:auto;padding:10px 4px 2px;margin:0 -20px;padding-left:20px;padding-right:20px;scrollbar-width:none}
 .filters::-webkit-scrollbar{display:none}
 .chip{flex:none;height:36px;border:.5px solid var(--glass-edge);background:var(--glass-strong);border-radius:18px;padding:0 14px;font-size:15px;font-weight:500;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:var(--hi)}
-.open-btn{flex:none;height:36px;border-radius:18px;padding:0 16px 0 12px;display:inline-flex;align-items:center;gap:7px;font-size:15px;font-weight:600;color:#fff;text-decoration:none;background:linear-gradient(180deg,#b65ff0,#8a2fd0);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 4px 12px rgba(138,47,208,.3)}
-.open-btn.yt{background:linear-gradient(180deg,#ff3b3b,#d90000);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 4px 12px rgba(217,0,0,.28)}
+.open-btn{flex:none;height:36px;border-radius:18px;padding:0 16px 0 12px;display:inline-flex;align-items:center;gap:7px;font-size:15px;font-weight:600;color:#fff;text-decoration:none;background:linear-gradient(180deg in oklch,#b65ff0,#8a2fd0);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 4px 12px rgba(138,47,208,.3)}
+.open-btn.yt{background:linear-gradient(180deg in oklch,#ff3b3b,#d90000);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 4px 12px rgba(217,0,0,.28)}
 .open-btn svg{width:18px;height:18px}
 .open-btn:active{transform:scale(.97)}
 .shelves{display:flex;flex-wrap:wrap;gap:6px}
@@ -138,7 +138,7 @@ img.loaded{background:none!important}
 .seg-b.on{background:var(--accent);color:var(--on-accent)}
 .round.small{width:36px;height:36px}
 .round.small svg.i{width:18px;height:18px}
-#fsheet{max-height:80vh;display:flex;flex-direction:column}
+#fsheet{max-height:80vh;max-height:80dvh;display:flex;flex-direction:column}
 .sheet-h{display:flex;justify-content:space-between;align-items:center}
 .fs-scroll{overflow-y:auto;margin:6px -4px 0;padding:0 4px}
 .fs-l{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 8px}
@@ -301,7 +301,7 @@ details summary::-webkit-details-marker{display:none}
 .card.dense .inten{position:absolute;left:74px;right:16px;bottom:5px;height:3px}
 .es-int{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:13px;color:var(--muted);font-weight:600}
 .es-int .inten{flex:1;max-width:160px}
-#asheet{padding:10px 10px 12px;max-height:80vh;overflow-y:auto}
+#asheet{padding:10px 10px 12px;max-height:80vh;max-height:80dvh;overflow-y:auto}
 .as-h{padding:6px 10px 10px;border-bottom:.5px solid var(--line);margin-bottom:6px}
 .as-h .a{font-weight:700;font-size:15px;line-height:1.25}
 .as-h .b{font-size:13px;color:var(--muted);margin-top:2px}
@@ -323,7 +323,7 @@ details summary::-webkit-details-marker{display:none}
 .bars{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .bar{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:15px}
 .bar .track{grid-column:1/-1;height:8px;border-radius:4px;background:var(--fill);overflow:hidden}
-.bar .fill{height:100%;border-radius:4px;background:linear-gradient(90deg,#ff9a5a,var(--accent))}
+.bar .fill{height:100%;border-radius:4px;background:linear-gradient(90deg in oklch,#ff9a5a,var(--accent))}
 .bar .n{color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* ---------- Empty ---------- */
@@ -342,7 +342,7 @@ details summary::-webkit-details-marker{display:none}
 .sheet{position:fixed;z-index:41;left:50%;bottom:max(14px, env(safe-area-inset-bottom));width:min(calc(100% - 20px),520px);border-radius:32px;padding:20px;transform:translate(-50%,calc(100% + 120px));visibility:hidden;transition:transform .24s cubic-bezier(.4,0,.8,.4),visibility 0s .24s}
 .sheet.show{transform:translate(-50%,0);visibility:visible;transition:transform .3s cubic-bezier(.22,1.12,.36,1)}
 .sheet h3{margin:0 0 4px;font-size:22px}
-#esheet{max-height:min(88vh,780px);display:flex;flex-direction:column;padding:0;overflow:hidden}
+#esheet{max-height:min(88vh,780px);max-height:min(88dvh,780px);display:flex;flex-direction:column;padding:0;overflow:hidden}
 @media (max-width:600px){#esheet{top:calc(env(safe-area-inset-top) + 10px);bottom:0;max-height:none;width:100%;border-radius:32px 32px 0 0}#esheet .es-foot{padding-bottom:max(16px, env(safe-area-inset-bottom))}}
 .es-grab{width:38px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0;flex:none}
 .es-h{display:flex;gap:14px;padding:12px 16px 12px 18px;align-items:flex-start;flex:none}
@@ -436,6 +436,19 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;scroll-behavior:auto!important}
   .scrim{transition:opacity .15s!important}
 }
+
+/* Cantos aninhados: raio de dentro = raio de fora − espaço entre eles (capa no card, fotos no Seu dia). */
+.card .art{border-radius:10px}.card.dense .art{border-radius:8px}.day-min .day-arts img:first-child{border-radius:14px}
+@supports (corner-shape: squircle){.card .art{border-radius:20px}.card.dense .art{border-radius:15px}.day-min .day-arts img:first-child{border-radius:24px}}
+/* Fileiras que rolam pro lado somem suavemente nas pontas, em vez de cortar seco. */
+.filters{-webkit-mask:linear-gradient(90deg,transparent,#000 20px calc(100% - 20px),transparent);mask:linear-gradient(90deg,transparent,#000 20px calc(100% - 20px),transparent)}
+.scroll{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+/* Troca de ícone (tocar ↔ pausar): o novo entra saindo de um desfoque. */
+@keyframes icon-in{from{opacity:0;filter:blur(4px);transform:scale(.7)}}
+.swap svg{animation:icon-in .2s cubic-bezier(.2,.9,.3,1.2)}
+/* Modo escuro: quanto mais "em cima", mais clara a superfície (sombra quase não aparece no preto). */
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .sheet{background:rgba(52,52,57,.82)}}
+:root[data-theme="dark"] .sheet{background:rgba(52,52,57,.82)}
 </style>
 </head>
 <body>
@@ -1405,8 +1418,9 @@ function drawPlayer() {
     <div class="t" data-ep="${player.ep.id}"><div class="a">${esc(player.ep.title)}</div><div class="b">${fmtDur(Math.max(0, dur - cur))} restantes${player.queue.length ? ` · depois: ${player.queue.length}` : ""}</div></div>
     <button class="mini pl-rate" data-act="pl-rate" aria-label="Velocidade">${rateLabel(LS.get("rate", 1))}</button>
     <button class="mini" data-act="pl-back" aria-label="Voltar 15s">−15</button>
-    <button class="mini pl-main" data-act="pl-toggle" aria-label="Tocar ou pausar">${a.paused ? I.play : `<svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>`}</button>
+    <button class="mini pl-main${player._was !== undefined && player._was !== a.paused ? " swap" : ""}" data-act="pl-toggle" aria-label="Tocar ou pausar">${a.paused ? I.play : `<svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>`}</button>
     <button class="mini" data-act="pl-close" aria-label="Fechar">${I.x}</button>`;
+  player._was = a.paused;
 }
 // ---------- Ilha: mini player flutuante do Mac (app nativo carrega ?ilha=1) ----------
 const PAUSE = `<svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>`;
@@ -1578,7 +1592,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-18 · 50</div>
+    <div class="hint">Versão 2026-11-18 · 51</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
