@@ -661,15 +661,17 @@ function applyFilters(list, opt = {}) {
     saved_desc: (a, b) => new Date(b.saved_at || 0) - new Date(a.saved_at || 0),
     pub_desc: (a, b) => new Date(b.pub_date || 0) - new Date(a.pub_date || 0),
     pub_asc: (a, b) => new Date(a.pub_date) - new Date(b.pub_date),
-    dur_asc: (a, b) => (a.duration_sec ?? 0) - (b.duration_sec ?? 0),
-    dur_desc: (a, b) => (b.duration_sec ?? 0) - (a.duration_sec ?? 0),
+    // sem duração conhecida vai pro fim nas duas ordens (antes contava como 0 e aparecia primeiro em "Mais curtos")
+    dur_asc: (a, b) => (a.duration_sec || Infinity) - (b.duration_sec || Infinity) || 0,
+    dur_desc: (a, b) => (b.duration_sec || -1) - (a.duration_sec || -1),
+    aff_desc: (a, b) => intensity(b).v - intensity(a).v || prio(b).score - prio(a).score,
     expiring: (a, b) => (a.expires_at ? new Date(a.expires_at) : Infinity) - (b.expires_at ? new Date(b.expires_at) : Infinity),
   }[f.sort];
   return out.sort(by);
 }
 
 // Barra única: ordem · filtros (folha) · visão · densidade. Filtros ativos aparecem como pílulas removíveis.
-const SORTS = [["smart", "Recomendado"], ["saved_desc", "Salvos por último"], ["pub_desc", "Publicados por último"], ["pub_asc", "Publicados primeiro"], ["expiring", "Vencendo antes"], ["dur_asc", "Mais curtos"], ["dur_desc", "Mais longos"]];
+const SORTS = [["smart", "Recomendado"], ["aff_desc", "Mais a sua cara"], ["saved_desc", "Salvos por último"], ["pub_desc", "Publicados por último"], ["pub_asc", "Publicados primeiro"], ["expiring", "Vencendo antes"], ["dur_asc", "Mais curtos"], ["dur_desc", "Mais longos"]];
 function activeFilters() {
   const f = state.f, out = [];
   if (f.theme) out.push(["theme", f.theme]);
@@ -1270,10 +1272,10 @@ function viewQueueBody() {
   const fresh = showDay ? items.filter((e) => e.source !== "rss" && !dayIds.has(e.id) && !openSet.has(e.id) && Date.now() - new Date(e.saved_at) < 3 * DAY)
     .sort((a, b) => new Date(b.saved_at) - new Date(a.saved_at)).slice(0, 5) : [];
   const opened = openedList().map((o) => state.episodes.find((e) => e.id === o.id));
-  const openIds = new Set(opened.map((e) => e.id));
+  const openIds = new Set(showDay ? opened.map((e) => e.id) : []);
   const freshIds = new Set([...fresh.map((e) => e.id), ...openIds]);
   const rest = items.filter((e) => !dayIds.has(e.id) && !freshIds.has(e.id));
-  return (opened.length ? `<div class="section-title">${I.play}Tocando no Podcasts</div><div class="grid opened">${opened.map((e) => card(e, "queue")).join("")}</div>` : "")
+  return (opened.length && showDay ? `<div class="section-title">${I.play}Abertos recentemente</div><div class="grid opened">${opened.map((e) => card(e, "queue")).join("")}</div>` : "")
     + (day ? dayPanel(day) : "")
     + (fresh.length ? `<div class="section-title">Salvos agora</div><div class="grid">${fresh.map((e) => card(e, "queue")).join("")}</div>` : "")
     + (day || fresh.length ? `<div class="section-title">Resto da fila</div>` : "")
@@ -1592,7 +1594,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-18 · 51</div>
+    <div class="hint">Versão 2026-11-19 · 52</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
