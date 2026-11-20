@@ -449,6 +449,15 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
 /* Modo escuro: quanto mais "em cima", mais clara a superfície (sombra quase não aparece no preto). */
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .sheet{background:rgba(52,52,57,.82)}}
 :root[data-theme="dark"] .sheet{background:rgba(52,52,57,.82)}
+.pill.via{border:0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:2px 8px}
+.pill.swim-p{background:rgba(10,132,255,.14);color:#0a7aff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.swim-p{color:#64aaff}}
+:root[data-theme="dark"] .pill.swim-p{color:#64aaff}
+.via-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:8px 0}
+.via-row+.via-row{border-top:.5px solid var(--line)}
+.via-row .e{font-size:24px;grid-row:span 2}
+.via-row b{font-size:16px}.via-row .h{font-weight:600;text-align:right}
+.via-row small{color:var(--muted);font-size:13px;grid-column:2/4}
 </style>
 </head>
 <body>
@@ -760,7 +769,7 @@ function cardInner(e, mode) {
       <img class="art" src="${esc(e.artwork || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <div class="dense-t" data-act="toggle" data-id="${e.id}">
         <div class="title">${esc(e.title)}</div>
-        <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}</div>
+        <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}</div>
       </div>
       ${quick ? `<button class="round small ${mode === "queue" ? "accent" : "glass"}" data-act="${quick[0]}" data-id="${e.id}" aria-label="${quick[2]}">${quick[1]}</button>` : ""}
       ${intenBar(e)}
@@ -777,6 +786,7 @@ function cardInner(e, mode) {
           <span>${ago(e.pub_date)}</span><span>·</span><span>${fmtDur(e.duration_sec)}</span>${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}
         </div>
         <div class="meta" style="margin-top:6px">
+          ${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}
           ${isYT ? jp("platform", "youtube", "YouTube", "pill yt") : ""}
           ${e.auto_reason ? `<span class="pill auto" title="${esc(e.auto_reason)}">Automático</span>` : ""}
           ${e.theme ? jp("theme", e.theme, esc(e.theme)) : `<span class="pill">Sem tema</span>`}
@@ -1294,7 +1304,8 @@ function dayPlan(all, tMin) {
   const target = (tMin ?? LS.get("dayTarget", 90)) * 60;
   const skip = new Set(LS.get(`daySkip:${today()}`, []));
   const rnd = daySeed(today() + skip.size);
-  const pool = all.filter((e) => !skip.has(e.id) && validity(e).cls !== "old" && e.platform !== "youtube")
+  const swim = swimSet();
+  const pool = all.filter((e) => !skip.has(e.id) && !swim.has(e.id) && validity(e).cls !== "old" && e.platform !== "youtube")
     .map((e) => ({ e, s: prio(e).score + rnd() * 0.25 + (recentListening(e) ? 0.6 : 0) }))
     .sort((a, b) => b.s - a.s).map((x) => x.e);
   const picked = [], shows = new Set(), topics = new Set(), themes = {};
@@ -1594,7 +1605,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-19 · 52</div>
+    <div class="hint">Versão 2026-11-20 · 53</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -1678,6 +1689,14 @@ function viewDone() {
   if (!data.count && (rd || state.rng?.err))
     return html + (total ? empty(I.done, "Nada nesse período", "Escolha outro período acima.") : empty(I.done, "Nada ouvido ainda", "Toque em “Ouvi” num episódio da Fila. Ele vem pra cá e vira uma página na sua base 📻 Podcasts do Notion, com tema, duração e datas.",
       `<button class="btn primary" data-go="queue">Ir pra Fila</button>`));
+  const via = rd?.via;
+  if (via && Object.keys(via).length) {
+    const tot = Object.values(via).reduce((a, v) => a + v.sec, 0) || 1;
+    html += `<div class="section-title">Onde você ouviu</div><div class="panel">${["natacao", "corrida", "normal"].filter((k) => via[k]).map((k) =>
+      `<div class="via-row"><span class="e">${VIA[k][0]}</span><b>${VIA[k][1]}</b><span class="h">${fmtLong(via[k].sec)} · ${Math.round(100 * via[k].sec / tot)}%</span>
+      <small>${via[k].n} ep${via[k].shows.length ? ` · ${via[k].shows.map(esc).join(", ")}` : ""}</small></div>`).join("")}
+      <div class="hint" style="margin-top:6px">Natação vem do fone (confirmado no Mac). Corrida é estimada pela lista Corrida/Longão. Toque na etiqueta de um episódio pra corrigir.</div></div>`;
+  }
   if (data.themes?.length) html += `<div class="section-title">Temas</div>` + bars(data.themes, "theme", 8, "themes");
   if (data.shows?.length) html += `<div class="section-title">Programas</div>` + bars(data.shows, "show", 10, "shows");
   const drops = (state.rng?.k === k && state.rng.data?.dropped) || [];
@@ -1866,8 +1885,9 @@ const PICK_DUR = [["", "Qualquer duração"], ["0-20", "Até 20 min"], ["20-45",
 const _pickSkip = new Set();
 function pickPool() {
   const d = state.pickDur || "";
+  const swim = swimSet();
   return state.episodes.filter((e) => {
-    if (!["queue", "listening"].includes(e.status)) return false;
+    if (!["queue", "listening"].includes(e.status) || swim.has(e.id)) return false;
     if (!d) return true;
     const [a, b] = d.split("-").map(Number), m = mins(e.duration_sec) ?? 0; return m >= a && m < b;
   });
@@ -2172,6 +2192,12 @@ $("#sheet-send").onclick = async () => {
 };
 
 // ---------- eventos ----------
+// ---------- Onde ouviu + fone de natação ----------
+const VIA = { natacao: ["🏊", "Natação"], corrida: ["🏃", "Corrida"], normal: ["🎧", "Normal"] };
+const VIA_NEXT = { normal: "natacao", natacao: "corrida", corrida: "normal" };
+// Episódios na lista Natação estão (ou vão) no fone: ficam fora do Seu dia e do Sortear pra não ouvir duas vezes
+function swimSet() { const l = state.lists?.find((x) => x.slug === "natacao"); return new Set((l?.fila_list_items || []).map((i) => i.episode_id)); }
+function swimOk(id) { return !swimSet().has(id) || confirm("Esse episódio está no fone de natação. Ouvir aqui mesmo assim?"); }
 function patchLocal(id, patch) { const e = state.episodes.find((x) => x.id === id); if (e) Object.assign(e, patch); }
 async function act(el) {
   const { act: a, id, slug } = el.dataset;
@@ -2210,7 +2236,14 @@ async function act(el) {
       await api("/shows", { id: Number(id), favorite: s.favorite });
       return toast(s.favorite ? `★ ${s.title}: vai avisar quando sair episódio` : `${s.title} saiu dos favoritos`);
     }
-    if (a === "play") { const e = state.episodes.find((x) => x.id === id); return e && playHere(e); }
+    if (a === "play") { const e = state.episodes.find((x) => x.id === id); return e && swimOk(e.id) && playHere(e); }
+    if (a === "via") {
+      const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
+      const to = VIA_NEXT[e.heard_via || "normal"]; e.heard_via = to; patchLocal(id, { heard_via: to });
+      const r = state.rng?.data; (r?.episodes || []).forEach((x) => x.id === id && (x.heard_via = to));
+      haptic(); render();
+      await api(`/episodes/${id}`, { heard_via: to }); state.rng = null; return;
+    }
     if (a === "play-seq") {
       const d = dayPlan(state.episodes.filter((e) => e.status === "queue" || e.status === "listening"));
       const [first, ...rest] = d.eps; return first && playHere(first, rest);
@@ -2389,7 +2422,7 @@ async function act(el) {
 }
 document.addEventListener("click", (ev) => {
   const ap = ev.target.closest('a[href*="podcasts.apple.com"],a[href*="youtu"]');
-  if (ap) { const id = ap.closest("[data-ep]")?.dataset.ep || (ap.closest("#esheet") ? state.ep : null); if (id) { markOpened(id); setTimeout(render, 300); } return; }
+  if (ap) { const id = ap.closest("[data-ep]")?.dataset.ep || (ap.closest("#esheet") ? state.ep : null); if (id && !swimOk(id)) { ev.preventDefault(); return; } if (id) { markOpened(id); setTimeout(render, 300); } return; }
   const pd = ev.target.closest("[data-pickdur]");
   if (pd) { state.pickDur = pd.dataset.pickdur; LS.set("pickDur", state.pickDur); state.pickId = null; _pickSkip.clear(); return render(); }
   const go = ev.target.closest("[data-go]");
