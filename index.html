@@ -451,6 +451,9 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
 :root[data-theme="dark"] .sheet{background:rgba(52,52,57,.82)}
 .pill.via{border:0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:2px 8px}
 .pill.swim-p{background:rgba(10,132,255,.14);color:#0a7aff}
+.pill.swim-add{opacity:.7}
+.round.swim-b{background:var(--glass,rgba(127,127,127,.12));font-size:17px;line-height:1;filter:grayscale(1);opacity:.55;flex:none}
+.round.swim-b.on{background:rgba(10,132,255,.18);filter:none;opacity:1;box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.55)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.swim-p{color:#64aaff}}
 :root[data-theme="dark"] .pill.swim-p{color:#64aaff}
 .via-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:8px 0}
@@ -512,7 +515,7 @@ if (ILHA) document.documentElement.classList.add("ilha");
 const state = {
   tab: LS.get("tab", "queue"),
   episodes: [], lists: [], shows: [], config: {},
-  f: Object.assign({ theme: "", dur: "", show: "", age: "", sort: "smart", lang: "", shelf: "", topic: "", platform: "", guest: "" }, LS.get("filters", {})),
+  f: Object.assign({ theme: "", dur: "", show: "", age: "", sort: "smart", lang: "", shelf: "", topic: "", platform: "", guest: "", swim: "" }, LS.get("filters", {})),
   group: LS.get("group", "list"),
   dense: LS.get("dense", false),
   pickId: LS.get("pickId", null), pickDur: LS.get("pickDur", ""),
@@ -653,7 +656,9 @@ const PLATFORMS = { apple: "Apple Podcasts", youtube: "YouTube", other: "Outros 
 const platformOf = (e) => (e.platform === "youtube" || /youtu\.?be/.test(e.url || "") ? "youtube" : e.platform === "apple" || /podcasts\.apple\.com/.test(e.url || e.apple_url || "") || e.audio_url ? "apple" : "other");
 function applyFilters(list, opt = {}) {
   const f = opt.skip ? { ...state.f, theme: "", shelf: "", topic: "", guest: "" } : state.f;
+  const onSwim = f.swim ? swimSet() : null;
   const out = list.filter((e) => {
+    if (onSwim && !onSwim.has(e.id)) return false;
     if (f.theme && e.theme !== f.theme) return false;
     if (f.shelf && !(e.shelves || []).includes(f.shelf)) return false;
     if (f.platform && platformOf(e) !== f.platform) return false;
@@ -686,6 +691,7 @@ function activeFilters() {
   if (f.theme) out.push(["theme", f.theme]);
   if (f.shelf) out.push(["shelf", "Shelf: " + f.shelf]);
   if (f.platform) out.push(["platform", PLATFORMS[f.platform] || f.platform]);
+  if (f.swim) out.push(["swim", "No fone"]);
   if (f.guest) out.push(["guest", "Com " + f.guest]);
   if (f.topic && state.tab === "queue") out.push(["topic", "Assunto: " + f.topic]);
   if (f.dur) out.push(["dur", DUR.find((d) => d[0] === f.dur)?.[1]]);
@@ -709,7 +715,14 @@ function filterBar(items, opts = {}) {
     ${opts.inbox ? `<div class="seg glass">${["list", "triage"].map((k) => `<button class="seg-b wide ${(state.inboxMode || "list") === k ? "on" : ""}" data-inboxmode="${k}">${k === "list" ? "Lista" : "Triagem"}</button>`).join("")}</div>` : ""}
     ${opts.group ? `<div class="seg glass">${seg("list", I.rows, "Lista")}${seg("explore", I.compass, "Explorar temas e assuntos")}${seg("topic", I.topics, "Por assunto")}${seg("theme", I.grid, "Por tema")}</div>` : ""}
   </div>
-  ${act.length ? `<div class="filters" style="padding-top:6px">${act.map(([k, l]) => `<button class="chip on small" data-clear="${k}">${esc(l)} ${I.x}</button>`).join("")}<button class="chip small" data-act="clear-filters">Limpar</button></div>` : ""}`;
+  ${state.tab === "queue" ? (() => {
+    // atalhos de um toque: o que está no fone de natação · só YouTube (pra ir direto ao vídeo)
+    const nSwim = items.filter((e) => swimSet().has(e.id)).length, nYT = items.filter((e) => platformOf(e) === "youtube").length;
+    return `<div class="filters quick" style="padding-top:6px">
+      <button class="chip small ${f.swim ? "on" : ""}" data-quick="swim">🏊 No fone <span class="n">${nSwim}</span></button>
+      <button class="chip small ${f.platform === "youtube" ? "on" : ""}" data-quick="yt">▶︎ YouTube <span class="n">${nYT}</span></button>
+    </div>`; })() : ""}
+  ${act.filter(([k]) => state.tab !== "queue" || (k !== "swim" && !(k === "platform" && f.platform === "youtube"))).length ? `<div class="filters" style="padding-top:6px">${act.filter(([k]) => state.tab !== "queue" || (k !== "swim" && !(k === "platform" && f.platform === "youtube"))).map(([k, l]) => `<button class="chip on small" data-clear="${k}">${esc(l)} ${I.x}</button>`).join("")}<button class="chip small" data-act="clear-filters">Limpar</button></div>` : ""}`;
 }
 // alternador "Mais citados | A–Z" (convidados e programas)
 const sortSeg = (key) => `<span class="seg glass" style="text-transform:none;letter-spacing:0">${[["count", "Mais citados"], ["az", "A–Z"]].map(([k, l]) => `<button class="seg-b wide ${(state[key] || "count") === k ? "on" : ""}" data-sortkey="${key}" data-sortval="${k}">${l}</button>`).join("")}</span>`;
@@ -771,6 +784,7 @@ function cardInner(e, mode) {
         <div class="title">${esc(e.title)}</div>
         <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}</div>
       </div>
+      ${mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="round small swim-b ${swimSet().has(e.id) ? "on" : ""}" data-act="list" data-slug="natacao" data-id="${e.id}" aria-label="${swimSet().has(e.id) ? "Tirar do fone" : "Mandar pro fone"}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊</button>` : ""}
       ${quick ? `<button class="round small ${mode === "queue" ? "accent" : "glass"}" data-act="${quick[0]}" data-id="${e.id}" aria-label="${quick[2]}">${quick[1]}</button>` : ""}
       ${intenBar(e)}
     </div>`;
@@ -786,7 +800,7 @@ function cardInner(e, mode) {
           <span>${ago(e.pub_date)}</span><span>·</span><span>${fmtDur(e.duration_sec)}</span>${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}
         </div>
         <div class="meta" style="margin-top:6px">
-          ${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}
+          ${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="pill ${swimSet().has(e.id) ? "swim-p" : "swim-add"}" data-act="list" data-slug="natacao" data-id="${e.id}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊 ${swimSet().has(e.id) ? "No fone" : "Pro fone"}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}
           ${isYT ? jp("platform", "youtube", "YouTube", "pill yt") : ""}
           ${e.auto_reason ? `<span class="pill auto" title="${esc(e.auto_reason)}">Automático</span>` : ""}
           ${e.theme ? jp("theme", e.theme, esc(e.theme)) : `<span class="pill">Sem tema</span>`}
@@ -1605,7 +1619,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-26 · 54</div>
+    <div class="hint">Versão 2026-11-30 · 55</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -2285,7 +2299,7 @@ async function act(el) {
     if (a === "explore-all") { state.exploreAll = { ...(state.exploreAll || {}), [el.dataset.k]: true }; return render(); }
     if (a === "more-group") { state.groupOpen = { ...(state.groupOpen || {}), [el.dataset.g]: true }; return render(); }
     if (a === "open-add") return openSheet(true);
-    if (a === "clear-filters") { state.f = { theme: "", dur: "", show: "", age: "", sort: state.f.sort, lang: "", shelf: "", topic: "", platform: "", guest: "" }; LS.set("filters", state.f); return render(); }
+    if (a === "clear-filters") { state.f = { theme: "", dur: "", show: "", age: "", sort: state.f.sort, lang: "", shelf: "", topic: "", platform: "", guest: "", swim: "" }; LS.set("filters", state.f); return render(); }
     if (a === "drop") {
       const e = state.episodes.find((x) => x.id === id); if (!e) return;
       const pos = Math.max(e.playhead_sec || 0, Number(LS.get(`pos:${id}`, 0)) || 0);
@@ -2389,7 +2403,7 @@ async function act(el) {
     if (a === "notion") { const r = await api("/notion/retry", {}); toast(r.out.some((o) => o.page) ? "Enviado pro Notion" : (r.out[0]?.error || "Nada pendente")); return load(); }
     if (a === "list" || a === "move") {
       const op = a === "list" ? (inList(slug, id) ? "remove" : "add") : el.dataset.op;
-      if (op === "add") toast("Preparando pro Watch…");
+      if (op === "add") { if (slug === "natacao") haptic(); toast(slug === "natacao" ? "Vai pro fone quando plugar no Mac" : "Preparando pro Watch…"); }
       const r = await api(`/lists/${slug}`, { episode_id: id, op });
       if (r.episode) patchLocal(id, { audio_url: r.episode.audio_url, artwork: r.episode.artwork });
       const l = state.lists.find((x) => x.slug === slug); l.fila_list_items = r.order.map((episode_id, position) => ({ episode_id, position }));
@@ -2446,6 +2460,8 @@ document.addEventListener("click", (ev) => {
   if (st) { state.f[st.dataset.set] = st.dataset.v; LS.set("filters", state.f); state.limit = 60; return render(); }
   const cl = ev.target.closest("[data-clear]");
   if (cl) { state.f[cl.dataset.clear] = ""; LS.set("filters", state.f); return render(); }
+  const qk = ev.target.closest("[data-quick]");
+  if (qk) { haptic(); const k = qk.dataset.quick; if (k === "swim") state.f.swim = state.f.swim ? "" : "1"; else state.f.platform = state.f.platform === "youtube" ? "" : "youtube"; LS.set("filters", state.f); state.limit = 60; return render(); }
   const xp = ev.target.closest("[data-explore]");
   if (xp) { closeEp(); const k = xp.dataset.explore; state.f[k] = state.f[k] === xp.dataset.v ? "" : xp.dataset.v; LS.set("filters", state.f); state.group = "list"; LS.set("group", "list"); state.limit = 60; window.scrollTo(0, 0); return render(); }
   const rg = ev.target.closest("[data-range]");
