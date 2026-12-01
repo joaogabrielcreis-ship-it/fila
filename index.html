@@ -603,6 +603,8 @@ async function load(opts = {}) {
         const [eps, lists, shows, config, stats] = await Promise.all([api("/episodes"), api("/lists"), api("/shows"), api("/config"), api("/stats")]);
         if (!Array.isArray(eps)) throw new Error("Resposta inválida do servidor");
         Object.assign(state, { episodes: eps, lists, shows, config, stats, loaded: true, loadError: null, fromSnap: null });
+        // duração da Natação guardada no servidor: a mesma no celular e no Mac (o Mac lê natMin depois do load)
+        { const t = Array.isArray(lists) && lists.find((l) => l.slug === "natacao")?.target_min; if (t) LS.set("natMin", t); }
         _lastLoad = Date.now(); render();
         snapWrite({ episodes: eps, lists, shows, config, stats, at: new Date().toISOString() });
         resolveAppleIds();
@@ -1627,7 +1629,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-12-01 · 57</div>
+    <div class="hint">Versão 2026-12-01 · 58</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -1805,6 +1807,7 @@ function natPanel(total) {
     <div class="hint">Plugue o OpenSwim Pro no Mac (modo MP3) com o app Fila Ilha aberto: ele pergunta o que você ouviu na última natação, marca como ouvido e copia esta lista em ordem. Se a lista estiver vazia, enche sozinho com ${LS.get("natMin", 60)} min do Seu dia.</div>`;
 }
 async function natFill(min, quiet = false) {
+  if (!quiet) api("/lists/natacao", { op: "target", minutes: min }).catch(() => {});
   LS.set("natMin", min);
   const l = state.lists.find((x) => x.slug === "natacao"); if (!l) return 0;
   const have = new Set((l.fila_list_items || []).map((i) => i.episode_id));
