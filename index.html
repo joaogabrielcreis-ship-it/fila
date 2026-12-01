@@ -452,6 +452,7 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
 .pill.via{border:0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:2px 8px}
 .pill.swim-p{background:rgba(10,132,255,.14);color:#0a7aff}
 .pill.swim-add{opacity:.7}
+.tc-date{font-size:13px;color:var(--muted);margin:2px 0 8px;font-weight:500}
 .round.swim-b{background:var(--glass,rgba(127,127,127,.12));font-size:17px;line-height:1;filter:grayscale(1);opacity:.55;flex:none}
 .round.swim-b.on{background:rgba(10,132,255,.18);filter:none;opacity:1;box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.55)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.swim-p{color:#64aaff}}
@@ -627,6 +628,12 @@ function ago(d) {
   if (days < 7) return `${days} dias atrás`; if (days < 60) return `${Math.round(days / 7)} sem atrás`;
   return new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "2-digit" });
 }
+// "Publicado 26 nov · 4 dias atrás" (antigo: só a data completa)
+function pubLabel(d) {
+  if (!d) return "Data desconhecida";
+  const a = ago(d); if (/\d{2}$/.test(a) && !/atrás/.test(a)) return "Publicado " + a;
+  return `Publicado ${new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "")} · ${a.toLowerCase()}`;
+}
 const mins = (s) => (s ? Math.round(s / 60) : null);
 const fmtDur = (s) => { const m = mins(s); if (m == null) return "—"; if (m >= 1440) { const d = Math.floor(m / 1440), h = Math.round((m % 1440) / 60); return h === 24 ? `${d + 1}d` : `${d.toLocaleString("pt-BR")}d${h ? ` ${h}h` : ""}`; }
   return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m} min`; };
@@ -782,7 +789,7 @@ function cardInner(e, mode) {
       <img class="art" src="${esc(e.artwork || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <div class="dense-t" data-act="toggle" data-id="${e.id}">
         <div class="title">${esc(e.title)}</div>
-        <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}</div>
+        <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${mode === "inbox" || mode === "queue" ? `<span>· ${ago(e.pub_date).toLowerCase()}</span>` : ""}${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}</div>
       </div>
       ${mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="round small swim-b ${swimSet().has(e.id) ? "on" : ""}" data-act="list" data-slug="natacao" data-id="${e.id}" aria-label="${swimSet().has(e.id) ? "Tirar do fone" : "Mandar pro fone"}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊</button>` : ""}
       ${quick ? `<button class="round small ${mode === "queue" ? "accent" : "glass"}" data-act="${quick[0]}" data-id="${e.id}" aria-label="${quick[2]}">${quick[1]}</button>` : ""}
@@ -941,6 +948,7 @@ function viewTriage(items) {
       <div class="tc-body">
         <div class="show">${jp("show", showKeyOf(e), esc(e.show_title || ""), "show-link")}</div>
         <div class="tc-title">${esc(e.title)}</div>
+        <div class="tc-date">${pubLabel(e.pub_date)}</div>
         <div class="tc-chips">${chip(fmtDur(e.duration_sec) || "?")}${chip(e.theme || "Sem tema")}${chip(v.label, v.cls)}${topic ? chip((tg?.story ? "História: " : "Assunto: ") + topic, "reason") : ""}${(e.guests || []).slice(0, 3).map((g) => chip("Com " + g, "guest")).join("")}${e.language && e.language !== "English" ? chip(LANG[e.language] || e.language) : ""}</div>
         ${e.shelves?.length ? `<div class="shelves">${e.shelves.map((x) => jp("shelf", x, esc(x), "shelf")).join("")}</div>` : ""}
         ${why.length ? `<div class="why">${why.map(esc).join(" · ")}</div>` : ""}
@@ -1619,7 +1627,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto.</div>
-    <div class="hint">Versão 2026-11-30 · 55</div>
+    <div class="hint">Versão 2026-11-30 · 56</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
