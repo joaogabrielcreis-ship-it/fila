@@ -618,7 +618,7 @@ async function load(opts = {}) {
         { const t = Array.isArray(lists) && lists.find((l) => l.slug === "natacao")?.target_min; if (t) LS.set("natMin", t); }
         _lastLoad = Date.now(); render();
         snapWrite({ episodes: eps, lists, shows, config, stats, at: new Date().toISOString() });
-        resolveAppleIds();
+        resolveAppleIds(); ytToPodcast();
         return;
       } catch (e) {
         if (state.needToken) return;
@@ -840,6 +840,7 @@ function cardInner(e, mode) {
           ${e.apple_url || e.url ? `<a class="open-btn ${isYT ? "yt" : ""}" href="${esc(e.url || e.apple_url)}" target="_blank" rel="noopener">${isYT
             ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8c1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8ZM10 15V9l5.2 3L10 15Z"/></svg>Abrir no YouTube`
             : `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="2.6" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.8 14.2a6 6 0 1 1 8.4 0M5.2 16.8a9.6 9.6 0 1 1 13.6 0"/><path fill="currentColor" d="M10.6 14h2.8l-.5 6.2a.9.9 0 0 1-1.8 0Z"/></svg>Abrir no Podcasts`}</a>` : ""}
+          ${e.youtube_url && !isYT ? `<a class="open-btn yt" href="${esc(e.youtube_url)}" target="_blank" rel="noopener">Também no YouTube</a>` : ""}
           ${mode === "queue" ? `<button class="chip" data-act="drop" data-id="${e.id}">Desisti</button>` : ""}${mode === "queue" || mode === "inbox" ? `<button class="chip" data-act="archive" data-id="${e.id}">Arquivar</button><button class="chip" data-act="dismiss" data-id="${e.id}">Descartar</button>` : ""}
           ${state.dense ? `<button class="chip" data-act="toggle" data-id="${e.id}">Fechar</button>` : ""}
         </div>
@@ -1657,6 +1658,22 @@ async function resolveAppleIds() {
   } catch (_) { /* tenta de novo na próxima abertura */ }
   _resolving = false;
 }
+// vídeos do YouTube que também saem como podcast: o servidor troca pela versão de áudio (poucos por vez)
+let _ytBusy = false;
+async function ytToPodcast() {
+  if (_ytBusy || !state.episodes.some((e) => e.platform === "youtube" && ["queue", "listening", "inbox"].includes(e.status))) return;
+  _ytBusy = true;
+  try {
+    for (let i = 0; i < 15; i++) {
+      const r = await api("/youtube/podcast", { max: 3 });
+      if (r.found?.length) { toast(r.found.length === 1 ? `Achei no Podcasts: ${r.found[0].title}` : `Achei ${r.found.length} vídeos no Podcasts`); await load(); return; }
+      if (!r.left || !r.checked) break;
+      await new Promise((ok) => setTimeout(ok, 8000));
+    }
+  } catch (_) { /* tenta na próxima abertura */ }
+  _ytBusy = false;
+}
+const ytLink = (e) => e.youtube_url ? `<a class="act-i" href="${esc(e.youtube_url)}" target="_blank" rel="noopener">${I.ext}<span>Assistir no YouTube</span></a>` : "";
 function dayActions(e) {
   const yt = platformOf(e) === "youtube";
   return `<div class="day-x">
@@ -1695,7 +1712,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-12 · 60</div>
+    <div class="hint">Versão 2026-12-12 · 61</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -1840,6 +1857,7 @@ function listBody(l, byId, inSheet) {
         ${l.slug === "hoje" && recentListening(e) ? `<button class="mini" aria-label="Não continuar" data-act="no-resume" data-id="${e.id}">${I.x}</button>` : `<button class="mini" aria-label="Remover" data-act="move" data-op="remove" data-slug="${l.slug}" data-id="${e.id}">${I.x}</button>`}
       </div>`).join("") || `<div class="hint">Vazia. Na Fila, toque em “+ ${esc(name)}” nos episódios que quer levar.</div>`}
       </div>
+      ${l.slug === "corrida" ? `<div class="hint">Também vai pro fone de natação quando você plugar no Mac, depois dos episódios da Natação. Dá pra correr com ele sem internet no relógio.</div>` : ""}
       ${l.slug === "natacao" ? natPanel(total) : `<details><summary>Assinar no Apple Podcasts</summary>
         <div class="feedurl">${esc(feed)}</div>
         <div class="row"><button class="btn" data-act="copy" data-text="${esc(feed)}">${I.copy}Copiar link</button>
@@ -2174,6 +2192,7 @@ function epSheet(e) {
   </div>
   <div class="es-foot">
     ${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${I.ext}${isYT ? "YouTube" : "Podcasts"}</a>` : ""}
+    ${e.youtube_url && !isYT ? `<a class="btn" href="${esc(e.youtube_url)}" target="_blank" rel="noopener">${I.ext}YouTube</a>` : ""}
     ${!isYT && mode !== "done" ? (IS_MAC ? `<a class="btn" href="filailha://play#id=${e.id}">${I.play}Na ilha</a>` : `<button class="btn" data-act="play" data-id="${e.id}">${I.play}Ouvir</button>`) : ""}
     <div class="grow"></div>${["queue", "inbox"].includes(mode) ? `<button class="mini" style="width:44px;height:44px" data-act="archive" data-id="${e.id}" aria-label="Arquivar" title="Arquivar">${I.archive}</button>` : ""}${main}
   </div>`;
@@ -2206,8 +2225,8 @@ function openActions(id) {
     ? state.lists.map((l) => { const on = inList(l.slug, e.id); return `<button class="act-i" data-act="list" data-slug="${l.slug}" data-id="${e.id}">${on ? I.check : I.plus}<span>${on ? "Tirar de" : "Mandar pra"} ${esc(l.title.replace(/^.*?Fila · /, ""))}</span></button>`; }).join("") : "";
   const sep = `<div class="as-sep"></div>`;
   const rows = {
-    queue: [it("done", I.check, "Ouvi"), ln, play, recentListening(e) ? it("no-resume", I.x, "Não continuar (tirar das listas)") : "", sep, lists, sep, it("drop", I.x, "Desisti (fica no histórico)", "warn"), sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
-    inbox: [it("keep", I.check, "Manter na Fila"), ln, play, sep, lists, sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
+    queue: [it("done", I.check, "Ouvi"), ln, ytLink(e), play, recentListening(e) ? it("no-resume", I.x, "Não continuar (tirar das listas)") : "", sep, lists, sep, it("drop", I.x, "Desisti (fica no histórico)", "warn"), sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
+    inbox: [it("keep", I.check, "Manter na Fila"), ln, ytLink(e), play, sep, lists, sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
     done: [e.notion_page_id ? `<a class="act-i" href="https://www.notion.so/${e.notion_page_id.replace(/-/g, "")}" target="_blank" rel="noopener">${I.ext}<span>Abrir no Notion</span></a>` : it("notion", I.ext, "Enviar pro Notion"), ln, it("ep-open", I.list, "Ver detalhes")],
     archive: [it("restore", I.restore, "Restaurar"), it("done", I.check, "Ouvi"), ln, it("ep-open", I.list, "Ver detalhes")],
   }[mode];
@@ -2494,7 +2513,7 @@ async function act(el) {
     if (a === "notion") { const r = await api("/notion/retry", {}); toast(r.out.some((o) => o.page) ? "Enviado pro Notion" : (r.out[0]?.error || "Nada pendente")); return load(); }
     if (a === "list" || a === "move") {
       const op = a === "list" ? (inList(slug, id) ? "remove" : "add") : el.dataset.op;
-      if (op === "add") { if (slug === "natacao") haptic(); toast(slug === "natacao" ? "Vai pro fone quando plugar no Mac" : "Preparando pro Watch…"); }
+      if (op === "add") { if (slug === "natacao") haptic(); toast(slug === "natacao" ? "Vai pro fone quando plugar no Mac" : slug === "corrida" ? "Vai pro Watch e pro fone (quando plugar no Mac)" : "Preparando pro Watch…"); }
       const r = await api(`/lists/${slug}`, { episode_id: id, op });
       if (r.episode) patchLocal(id, { audio_url: r.episode.audio_url, artwork: r.episode.artwork });
       const l = state.lists.find((x) => x.slug === slug); l.fila_list_items = r.order.map((episode_id, position) => ({ episode_id, position }));
