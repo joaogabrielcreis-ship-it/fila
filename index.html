@@ -1031,7 +1031,7 @@ function viewTriage(items) {
     <a class="tb open" href="${esc(e.url || e.apple_url || "#")}" target="_blank" rel="noopener" aria-label="Abrir">${I.play}</a>
     <button class="tb yes" data-act="tri" data-to="queue" data-id="${e.id}" aria-label="Pra Fila">${I.check}</button>
   </div>
-  <div class="hint" style="text-align:center">Arraste pra direita: Fila · pra esquerda: descartar · pra cima: depois</div>`;
+  <div class="hint" style="text-align:center">Arraste (ou dois dedos no trackpad) pra direita: Fila · pra esquerda: descartar · pra cima: depois</div>`;
 }
 async function triDecide(id, to) {
   const e = state.episodes.find((x) => x.id === id); if (!e) return;
@@ -1069,6 +1069,27 @@ async function triDecide(id, to) {
   };
   document.addEventListener("pointerup", end);
   document.addEventListener("pointercancel", end);
+  // Trackpad do Mac: dois dedos pros lados arrastam o card (o "rolar" horizontal vira gesto)
+  let w = null, lockUntil = 0;
+  document.addEventListener("wheel", (ev) => {
+    const c = document.querySelector(".tc-top");
+    if (!c || d || ev.ctrlKey) return;
+    if (Date.now() < lockUntil) { if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) ev.preventDefault(); return; } // engole a inércia
+    if (!w && Math.abs(ev.deltaX) <= Math.abs(ev.deltaY)) return; // rolagem vertical segue normal
+    ev.preventDefault();
+    if (!w || w.c !== c) { w = { c, dx: 0 }; c.style.transition = "none"; }
+    w.dx -= ev.deltaX * (ev.deltaMode === 1 ? 16 : 1);
+    c.style.transform = `translate(${w.dx}px, 0) rotate(${w.dx / 18}deg)`;
+    c.classList.toggle("to-yes", w.dx > 60); c.classList.toggle("to-no", w.dx < -60);
+    clearTimeout(w.t);
+    if (Math.abs(w.dx) > 150) {
+      const { dx } = w, id = c.dataset.tid; w = null; lockUntil = Date.now() + 700;
+      c.style.transition = "transform .28s ease-out"; c.style.transform = `translate(${dx > 0 ? 140 : -140}%, 0) rotate(${dx > 0 ? 18 : -18}deg)`;
+      setTimeout(() => triDecide(id, dx > 0 ? "queue" : "dismissed"), 200);
+      return;
+    }
+    w.t = setTimeout(() => { if (w) { reset(w.c); w = null; } }, 160);
+  }, { passive: false });
 })();
 
 // Programas que você mais ouve, pra seguir com um toque
@@ -1712,7 +1733,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-12 · 61</div>
+    <div class="hint">Versão 2026-12-12 · 62</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
