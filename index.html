@@ -559,7 +559,7 @@ const state = {
   f: Object.assign({ theme: "", dur: "", show: "", age: "", sort: "smart", lang: "", shelf: "", topic: "", platform: "", guest: "", swim: "" }, LS.get("filters", {})),
   group: LS.get("group", "list"),
   dense: LS.get("dense", false),
-  pickId: LS.get("pickId", null), pickDur: LS.get("pickDur", ""),
+  pickId: LS.get("pickId", null), pickDur: LS.get("pickDur", ""), pickAge: LS.get("pickAge", "new"),
   needToken: false,
   open: {}, loaded: false,
   swipeList: LS.get("swipeList", "hoje"),
@@ -1769,7 +1769,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-16 · 65</div>
+    <div class="hint">Versão 2026-12-16 · 66</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -2060,12 +2060,18 @@ async function pushOff() {
 
 // ---------- Sortear: um episódio por vez, sem ver a Fila. Sorteio pesa pela intensidade ----------
 const PICK_DUR = [["", "Qualquer duração"], ["0-20", "Até 20 min"], ["20-45", "20 a 45 min"], ["45-999", "Mais de 45 min"]];
+// Época: por padrão só o que saiu nos últimos 2 meses; "Qualquer época" volta ao sorteio geral; "Garimpo" só o que tem mais de 6 meses.
+const PICK_AGE = [["new", "Recentes"], ["", "Qualquer época"], ["old", "Garimpo do passado"]];
+const pickAgeDays = (e) => { const t = Date.parse(e.pub_date || e.saved_at || ""); return isNaN(t) ? null : (Date.now() - t) / 864e5; };
 const _pickSkip = new Set();
 function pickPool() {
   const d = state.pickDur || "";
   const swim = swimSet();
   return state.episodes.filter((e) => {
     if (!["queue", "listening"].includes(e.status) || swim.has(e.id)) return false;
+    const age = pickAgeDays(e), g = state.pickAge;
+    if (g === "new" && !(age == null || age <= 60)) return false;
+    if (g === "old" && !(age != null && age > 180)) return false;
     if (!d) return true;
     const [a, b] = d.split("-").map(Number), m = mins(e.duration_sec) ?? 0; return m >= a && m < b;
   });
@@ -2081,10 +2087,11 @@ function drawPick(pool) {
 }
 function viewPick() {
   const d = state.pickDur || "";
-  $("#filterbar").innerHTML = `<div class="filters">${PICK_DUR.map(([v, l]) => `<button class="chip small ${d === v ? "on" : ""}" data-pickdur="${v}">${l}</button>`).join("")}</div>`;
+  const g = state.pickAge;
+  $("#filterbar").innerHTML = `<div class="filters">${PICK_AGE.map(([v, l]) => `<button class="chip small ${g === v ? "on" : ""}" data-pickage="${v}">${l}</button>`).join("")}</div><div class="filters" style="padding-top:6px">${PICK_DUR.map(([v, l]) => `<button class="chip small ${d === v ? "on" : ""}" data-pickdur="${v}">${l}</button>`).join("")}</div>`;
   const pool = pickPool();
   setSub(pool.length ? `Sorteio entre ${pool.length.toLocaleString("pt-BR")} episódios da Fila` : "Um episódio por vez");
-  if (!pool.length) return empty(I.list, "Nada pra sortear", d ? "Nenhum episódio da Fila com essa duração." : "Sua Fila está vazia.", d ? `<button class="btn" data-pickdur="">Qualquer duração</button>` : "");
+  if (!pool.length) return empty(I.list, "Nada pra sortear", g || d ? `Nenhum episódio da Fila ${g === "new" ? "dos últimos 2 meses" : g === "old" ? "com mais de 6 meses" : ""}${g && d ? " e " : ""}${d ? "com essa duração" : ""}.` : "Sua Fila está vazia.", `${g ? `<button class="btn" data-pickage="">Qualquer época</button>` : ""}${d ? `<button class="btn" data-pickdur="">Qualquer duração</button>` : ""}`);
   state._queueClusters ||= clusters(state.episodes.filter((e) => e.status === "queue" || e.status === "listening"));
   const e = pool.find((x) => x.id === state.pickId) || drawPick(pool);
   const dn = state.dense; state.dense = false; const html = card(e, "queue"); state.dense = dn;
@@ -2093,7 +2100,7 @@ function viewPick() {
   return `<div class="pick-wrap">
     ${html}
     <div class="pick-go">${pickLink ? `<a class="btn primary" href="${esc(pickLink)}" target="_blank" rel="noopener" data-ep-link="${e.id}">${I.play}${pickYT ? "Abrir no YouTube" : "Abrir no Podcasts"}</a>` : ""}<button class="btn ${pickLink ? "" : "primary"}" data-act="pick-again">${I.shuffle || ""}Sortear outro</button></div>
-    <div class="hint" style="text-align:center">Intensidade ${iw.label.toLowerCase()}${iw.why ? " · " + esc(iw.why) : ""}.<br>O sorteio favorece os episódios mais a sua cara, mas qualquer um pode sair.</div>
+    <div class="hint" style="text-align:center">Intensidade ${iw.label.toLowerCase()}${iw.why ? " · " + esc(iw.why) : ""}.<br>O sorteio favorece os episódios mais a sua cara, mas qualquer um pode sair.${g === "new" ? "<br>Só episódios lançados nos últimos 2 meses." : g === "old" ? "<br>Só episódios lançados há mais de 6 meses." : ""}</div>
   </div>`;
 }
 
@@ -2707,6 +2714,8 @@ async function act(el) {
 document.addEventListener("click", (ev) => {
   const ap = ev.target.closest('a[href*="podcasts.apple.com"],a[href*="youtu"]');
   if (ap) { const id = ap.closest("[data-ep]")?.dataset.ep || (ap.closest("#esheet") ? state.ep : null); if (id && swimSet().has(id)) { ev.preventDefault(); const href = ap.href; return holdConfirm("Esse episódio está no fone de natação. Ouvir aqui mesmo assim?", "Segure pra abrir", () => { window.open(href, "_blank", "noopener"); markOpened(id); setTimeout(render, 300); }); } if (id) { markOpened(id); setTimeout(render, 300); } return; }
+  const pa = ev.target.closest("[data-pickage]");
+  if (pa) { haptic?.(); state.pickAge = pa.dataset.pickage; LS.set("pickAge", state.pickAge); state.pickId = null; _pickSkip.clear(); return render(); }
   const pd = ev.target.closest("[data-pickdur]");
   if (pd) { state.pickDur = pd.dataset.pickdur; LS.set("pickDur", state.pickDur); state.pickId = null; _pickSkip.clear(); return render(); }
   const go = ev.target.closest("[data-go]");
