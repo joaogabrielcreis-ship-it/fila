@@ -262,6 +262,11 @@ select.chip.time{height:30px;font-size:13px;padding:0 24px 0 10px}
 .btn.busy::after{content:"";position:absolute;inset:0 auto 0 0;width:0;background:currentColor;opacity:.16;z-index:-1;animation:btnfill 8s cubic-bezier(.1,.7,.2,1) forwards}
 .btn.busy.ok::after{animation:none;width:100%;transition:width .25s ease-out}
 @keyframes btnfill{to{width:88%}}
+/* pulso de confirmação: o botão (ou a aba pra onde o episódio foi) dá uma pulsada com um anel */
+.pulse{animation:pulse .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pulse{0%{transform:scale(1);box-shadow:0 0 0 0 var(--accent-soft)}35%{transform:scale(1.1)}100%{transform:scale(1);box-shadow:0 0 0 12px transparent}}
+.tabbar button.pulse svg{animation:pulse .5s cubic-bezier(.3,1.6,.5,1);border-radius:50%}
+.tabbar button.pulse{animation:none}
 /* segurar pra confirmar */
 #hold{position:fixed;inset:0;z-index:90;display:grid;place-items:end center;padding:0 10px max(14px, env(safe-area-inset-bottom));background:rgba(0,0,0,.28);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility 0s .2s}
 #hold.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .2s}
@@ -1053,7 +1058,7 @@ async function triDecide(id, to) {
   const e = state.episodes.find((x) => x.id === id); if (!e) return;
   (state.triageLog ||= []).push({ id, to });
   state.triageSkip = (state.triageSkip || []).filter((x) => x !== id);
-  patchLocal(id, { status: to }); render();
+  patchLocal(id, { status: to }); render(); if (to === "queue") pulse('#tabs [data-tab="queue"]');
   // grava em fila: o "desfazer" espera a gravação anterior terminar (evita a ordem inverter)
   state.triPending = (state.triPending || Promise.resolve()).then(() => api(`/episodes/${id}`, { status: to })).catch((err) => toast(err.message));
   await state.triPending;
@@ -1756,7 +1761,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-16 · 63</div>
+    <div class="hint">Versão 2026-12-16 · 64</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -2248,10 +2253,33 @@ function renderEp() {
   el.innerHTML = epSheet(e); el.dataset.id = e.id;
   if (same) el.querySelector(".es-body").scrollTop = top;
 }
+// Pulso de confirmação: depois de render, acha o elemento e faz ele pulsar uma vez
+function pulse(sel) {
+  requestAnimationFrame(() => document.querySelectorAll(sel).forEach((x) => { x.classList.remove("pulse"); void x.offsetWidth; x.classList.add("pulse"); x.addEventListener("animationend", () => x.classList.remove("pulse"), { once: true }); }));
+}
+// de onde o detalhe "nasce": o card tocado por último
+let _tapSrc = null;
+document.addEventListener("pointerdown", (ev) => { const c = ev.target.closest("[data-ep]"); if (c) _tapSrc = { el: c, id: c.dataset.ep, at: Date.now() }; }, true);
+function growFrom(sheet, id) {
+  const s = _tapSrc; _tapSrc = null;
+  if (!s || s.id !== id || Date.now() - s.at > 1500 || !s.el.isConnected || matchMedia("(prefers-reduced-motion: reduce)").matches || !sheet.animate) return false;
+  const a = s.el.getBoundingClientRect(); if (!a.width || a.bottom < 0 || a.top > innerHeight) return false;
+  sheet.style.transition = "none"; sheet.classList.add("show");
+  const f = sheet.getBoundingClientRect(); if (!f.width || !f.height) { sheet.style.transition = ""; return false; }
+  const base = getComputedStyle(sheet).transform; const T = base === "none" ? "" : base + " ";
+  sheet.animate([
+    { transformOrigin: "0 0", transform: `${T}translate(${a.left - f.left}px, ${a.top - f.top}px) scale(${a.width / f.width}, ${a.height / f.height})`, opacity: 0.7 },
+    { transformOrigin: "0 0", transform: base === "none" ? "none" : base, opacity: 1 },
+  ], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1)" });
+  // o conteúdo aparece depois que a caixa já cresceu um pouco (evita ver o texto esticado)
+  [...sheet.children].forEach((c) => c.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 420, easing: "ease-out" }));
+  requestAnimationFrame(() => (sheet.style.transition = ""));
+  return true;
+}
 async function openEp(id) {
   const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
   closeFilters(); state.ep = id; renderEp();
-  $("#esheet").style.transform = ""; haptic(); $("#esheet").classList.add("show"); $("#scrim").classList.add("show");
+  $("#esheet").style.transform = ""; haptic(); growFrom($("#esheet"), id) || $("#esheet").classList.add("show"); $("#scrim").classList.add("show");
   if (e.description === undefined) { const d = await api(`/episodes/${id}`).catch(() => ({})); e.description = d.description || ""; if (state.ep === id) renderEp(); }
 }
 function closeEp() { state.ep = null; const el = $("#esheet"); el.classList.remove("show"); el.dataset.id = ""; if (!$("#fsheet").classList.contains("show") && !$("#sheet").classList.contains("show")) $("#scrim").classList.remove("show"); }
@@ -2575,7 +2603,7 @@ async function act(el) {
       await api("/refresh", {}).catch(() => {});
       return load();
     }
-    if (a === "keep") { patchLocal(id, { status: "queue" }); render(); await api(`/episodes/${id}`, { status: "queue" }); return toast("Na Fila"); }
+    if (a === "keep") { patchLocal(id, { status: "queue" }); render(); pulse('#tabs [data-tab="queue"]'); await api(`/episodes/${id}`, { status: "queue" }); return toast("Na Fila"); }
     if (a === "dismiss") { patchLocal(id, { status: "dismissed" }); render(); await api(`/episodes/${id}`, { status: "dismissed" }); return toast("Descartado"); }
     if (a.startsWith("tri-auto")) return triAuto(a, el);
     if (a === "dismiss-old") {
@@ -2585,7 +2613,7 @@ async function act(el) {
       return toast(`${old.length} vencidos descartados`);
     }
     if (a === "done") {
-      patchLocal(id, { status: "done", done_at: new Date().toISOString() }); render();
+      patchLocal(id, { status: "done", done_at: new Date().toISOString() }); render(); pulse('#tabs [data-tab="done"]');
       const r = await api(`/episodes/${id}`, { status: "done" });
       patchLocal(id, r.episode); if (r.notion?.page_id) patchLocal(id, { notion_page_id: r.notion.page_id });
       state.lists.forEach((l) => (l.fila_list_items = (l.fila_list_items || []).filter((i) => i.episode_id !== id)));
@@ -2596,10 +2624,19 @@ async function act(el) {
     if (a === "list" || a === "move") {
       const op = a === "list" ? (inList(slug, id) ? "remove" : "add") : el.dataset.op;
       if (op === "add") { if (slug === "natacao") haptic(); toast(slug === "natacao" ? "Vai pro fone quando plugar no Mac" : slug === "corrida" ? "Vai pro Watch e pro fone (quando plugar no Mac)" : "Preparando pro Watch…"); }
-      const r = await api(`/lists/${slug}`, { episode_id: id, op });
+      // muda na hora (o servidor ainda busca o áudio, pode levar uns segundos); se der erro, volta como estava
+      const lo = state.lists.find((x) => x.slug === slug), before = [...(lo?.fila_list_items || [])];
+      if (lo && (op === "add" || op === "remove")) {
+        lo.fila_list_items = op === "add" ? (before.some((i) => i.episode_id === id) ? before : [...before, { episode_id: id, position: before.length }]) : before.filter((i) => i.episode_id !== id);
+        render(); renderEp?.(); pulse(`[data-act="list"][data-slug="${slug}"][data-id="${id}"]`);
+        if (op === "remove") toast("Removido da lista");
+      }
+      let r;
+      try { r = await api(`/lists/${slug}`, { episode_id: id, op }); }
+      catch (err) { if (lo) { lo.fila_list_items = before; render(); renderEp?.(); } throw err; }
       if (r.episode) patchLocal(id, { audio_url: r.episode.audio_url, artwork: r.episode.artwork });
       const l = state.lists.find((x) => x.slug === slug); l.fila_list_items = r.order.map((episode_id, position) => ({ episode_id, position }));
-      render(); if (a === "list") toast(op === "add" ? `+ ${l.title.replace(/^.*?Fila · /, "")}` : "Removido da lista"); return;
+      render(); if (a === "list" && op === "add" && !["natacao", "corrida"].includes(slug)) toast(`+ ${l.title.replace(/^.*?Fila · /, "")}`); return;
     }
     if (a === "kind") { await api(`/episodes/${id}`, { kind: el.dataset.kind }); return load(); }
     if (a === "copy") { await navigator.clipboard.writeText(el.dataset.text); return toast("Link copiado"); }
