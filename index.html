@@ -477,6 +477,14 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
 /* Troca de ícone (tocar ↔ pausar): o novo entra saindo de um desfoque. */
 @keyframes icon-in{from{opacity:0;filter:blur(4px);transform:scale(.7)}}
 .swap svg{animation:icon-in .2s cubic-bezier(.2,.9,.3,1.2)}
+/* Botão sem ícone desenhado (🏊, rótulos) que muda de estado: o conteúdo inteiro sai do desfoque. */
+@keyframes txt-in{from{filter:blur(3px);opacity:.35}}
+.swap-t{animation:txt-in .22s ease-out}.swap-t.pulse{animation:pulse .5s cubic-bezier(.3,1.6,.5,1),txt-in .22s ease-out}
+/* Lei de Fitts: botões pequenos ganham uma área de toque invisível de ~44pt, sem mudar o desenho. */
+.chip.small,.seg-b,button.pill,.round.small,.btn.small,.tg{position:relative}
+.chip.small::before,.round.small::before,.btn.small::before,.tg::before{content:"";position:absolute;inset:-6px -3px;border-radius:inherit}
+.seg-b::before{content:"";position:absolute;inset:-7px 0}
+button.pill::before{content:"";position:absolute;inset:-12px -4px;border-radius:12px}
 /* Modo escuro: quanto mais "em cima", mais clara a superfície (sombra quase não aparece no preto). */
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .sheet{background:rgba(52,52,57,.82)}}
 :root[data-theme="dark"] .sheet{background:rgba(52,52,57,.82)}
@@ -1761,7 +1769,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-16 · 64</div>
+    <div class="hint">Versão 2026-12-16 · 65</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -2148,12 +2156,14 @@ function render() {
       : `<div class="empty"><p>Carregando seus episódios…</p></div>`;
     return;
   }
+  const sk = state.tab, snap = _staggerKey === sk ? swapSnap($("#main")) : new Map();
   $("#main").innerHTML = ({ inbox: viewInbox, queue: viewQueue, done: viewDone, watch: viewWatch, pick: viewPick, settings: viewSettings, archive: viewArchive, search: viewSearch }[state.tab] || viewQueue)();
+  if (_staggerKey !== sk) { _staggerKey = sk; stagger($("#main")); } else swapMark($("#main"), snap);
   $("#main").querySelectorAll(".grid").forEach((g) => g.classList.toggle("densegrid", state.dense));
-  const db = $("#btn-dense"); db.innerHTML = state.dense ? I.expand : I.compact; db.title = state.dense ? "Visão normal" : "Visão compacta";
+  const db = $("#btn-dense"), dk = state.dense ? "e" : "c"; if (db.dataset.ico !== dk) { if (db.dataset.ico) db.classList.add("swap"); db.dataset.ico = dk; db.innerHTML = state.dense ? I.expand : I.compact; } db.title = state.dense ? "Visão normal" : "Visão compacta";
   db.style.display = ["queue", "inbox", "archive"].includes(state.tab) ? "" : "none";
   const fsh = $("#fsheet"), fk = fsh.dataset.kind || "";
-  if (fsh.classList.contains("show") && fk.startsWith("list:")) { const sc = fsh.querySelector(".fs-scroll")?.scrollTop || 0; fsh.innerHTML = listSheet(fk.slice(5)); const n = fsh.querySelector(".fs-scroll"); if (n) n.scrollTop = sc; }
+  if (fsh.classList.contains("show") && fk.startsWith("list:")) { const sc = fsh.querySelector(".fs-scroll")?.scrollTop || 0, fsnap = swapSnap(fsh); fsh.innerHTML = listSheet(fk.slice(5)); swapMark(fsh, fsnap); const n = fsh.querySelector(".fs-scroll"); if (n) n.scrollTop = sc; }
   else if (fsh.classList.contains("show") && fsh.querySelector(".fs-scroll")) fsh.innerHTML = filterSheet();
   const tp = $("#theme-pick"); if (tp) tp.value = LS.get("theme", "");
 }
@@ -2250,13 +2260,43 @@ function renderEp() {
   const el = $("#esheet"), e = state.ep && (state.episodes.find((x) => x.id === state.ep) || EPS.get(state.ep));
   if (!e) return closeEp();
   const body = el.querySelector(".es-body"), top = body ? body.scrollTop : 0, same = el.dataset.id === e.id;
+  const snap = same ? swapSnap(el) : new Map();
   el.innerHTML = epSheet(e); el.dataset.id = e.id;
-  if (same) el.querySelector(".es-body").scrollTop = top;
+  if (same) { el.querySelector(".es-body").scrollTop = top; swapMark(el, snap); }
 }
 // Pulso de confirmação: depois de render, acha o elemento e faz ele pulsar uma vez
 function pulse(sel) {
   requestAnimationFrame(() => document.querySelectorAll(sel).forEach((x) => { x.classList.remove("pulse"); void x.offsetWidth; x.classList.add("pulse"); x.addEventListener("animationend", () => x.classList.remove("pulse"), { once: true }); }));
 }
+// Troca de ícone: antes de redesenhar, guarda o conteúdo de cada botão; depois, o que mudou entra saindo do desfoque.
+const _swapAt = new Map();
+function swapKeys(root) { const n = {}; return [...(root?.querySelectorAll("button[data-act]") || [])].map((b) => { const k = b.id || [b.classList[0], b.dataset.act, b.dataset.slug, b.dataset.id, b.dataset.k].join("|"); n[k] = (n[k] || 0) + 1; return [k + "#" + n[k], b]; }); }
+function swapSnap(root) { return new Map(swapKeys(root).map(([k, b]) => [k, [b.innerHTML, b.classList.contains("on")]])); }
+function swapMark(root, m) {
+  if (!m.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const now = Date.now();
+  for (const [k, b] of swapKeys(root)) {
+    const o = m.get(k); if (!o) continue;
+    const on = b.classList.contains("on");
+    if (b.classList.contains("tg")) { if (o[1] !== on) { b.classList.toggle("on", o[1]); requestAnimationFrame(() => requestAnimationFrame(() => b.classList.toggle("on", on))); } continue; }
+    // mudou agora, ou mudou há instantes e foi redesenhado de novo no mesmo gesto: mantém a animação
+    if (o[0] !== b.innerHTML || o[1] !== on) _swapAt.set(k, now); else if (!(now - (_swapAt.get(k) || 0) < 250)) continue;
+    b.classList.add(b.querySelector("svg") ? "swap" : "swap-t");
+  }
+}
+// Entrada escalonada: ao abrir uma aba, os itens visíveis sobem um atrás do outro.
+function stagger(root) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !root.animate) return;
+  const H = innerHeight, done = [];
+  for (const el of root.querySelectorAll(":scope > :not(.grid,.group), .group > :not(.grid), .grid > *")) {
+    if (done.length >= 14) break;
+    if (done.some((d) => d.contains(el))) continue;
+    const r = el.getBoundingClientRect(); if (r.top > H || r.bottom < 0 || !r.height) continue;
+    el.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 380, delay: done.length * 40, easing: "cubic-bezier(.2,.9,.25,1)", fill: "backwards" });
+    done.push(el);
+  }
+}
+let _staggerKey = "";
 // de onde o detalhe "nasce": o card tocado por último
 let _tapSrc = null;
 document.addEventListener("pointerdown", (ev) => { const c = ev.target.closest("[data-ep]"); if (c) _tapSrc = { el: c, id: c.dataset.ep, at: Date.now() }; }, true);
