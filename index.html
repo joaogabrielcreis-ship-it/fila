@@ -257,6 +257,21 @@ select.chip.time{height:30px;font-size:13px;padding:0 24px 0 10px}
 .btn.on{background:var(--accent-soft);color:var(--accent)}
 .btn.quiet{background:none;color:var(--muted);padding:0 8px}
 .btn.small{height:34px;font-size:14px;padding:0 12px}
+/* botão que vira barra: o fundo enche enquanto a ação roda */
+.btn.busy{position:relative;overflow:hidden;pointer-events:none;isolation:isolate}
+.btn.busy::after{content:"";position:absolute;inset:0 auto 0 0;width:0;background:currentColor;opacity:.16;z-index:-1;animation:btnfill 8s cubic-bezier(.1,.7,.2,1) forwards}
+.btn.busy.ok::after{animation:none;width:100%;transition:width .25s ease-out}
+@keyframes btnfill{to{width:88%}}
+/* segurar pra confirmar */
+#hold{position:fixed;inset:0;z-index:90;display:grid;place-items:end center;padding:0 10px max(14px, env(safe-area-inset-bottom));background:rgba(0,0,0,.28);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility 0s .2s}
+#hold.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .2s}
+#hold .hc{width:min(100%,420px);border-radius:28px;padding:18px;transform:translateY(30px);transition:transform .3s cubic-bezier(.22,1.12,.36,1)}
+#hold.show .hc{transform:none}
+#hold p{margin:0 0 14px;font-size:16px;line-height:1.35}
+#hold .hb{position:relative;overflow:hidden;width:100%;height:50px;border:0;border-radius:25px;background:var(--fill2);color:var(--ink);font:inherit;font-size:16px;font-weight:600;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;isolation:isolate}
+#hold .hb i{position:absolute;inset:0 auto 0 0;width:100%;background:var(--accent);z-index:-1;transform:scaleX(var(--p,0));transform-origin:left;border-radius:inherit}
+#hold .hb.full{color:var(--on-accent)}
+#hold .hx{display:block;margin:8px auto 0}
 .desc{font-size:15px;color:var(--ink2);line-height:1.45;white-space:pre-line}
 .more .wrap select.chip{max-width:100%}
 .more{display:flex;flex-direction:column;gap:10px;border-top:.5px solid var(--line);padding-top:12px}
@@ -508,6 +523,7 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
 <div class="sheet glass" id="fsheet"></div>
 <div class="sheet glass" id="esheet" role="dialog" aria-modal="true"></div>
 <div class="sheet glass" id="asheet" role="menu"></div>
+<div id="hold" role="alertdialog" aria-modal="true"><div class="hc glass"><p></p><button class="hb"><i></i><span></span></button><button class="btn quiet hx">Cancelar</button></div></div>
 <div class="toast glass" id="toast"></div>
 <div id="ilha"><div id="ilha-pill"></div><div id="ilha-list" hidden></div></div>
 
@@ -1044,22 +1060,29 @@ async function triDecide(id, to) {
 }
 (() => {
   let d = null;
-  const reset = (c) => { c.style.transition = "transform .3s cubic-bezier(.2,.9,.25,1)"; c.style.transform = ""; c.classList.remove("to-yes", "to-no"); };
+  // inclinação pela velocidade: arrasto rápido balança mais; parado, o cartão volta a ficar quase reto
+  const tilt = (o) => Math.max(-24, Math.min(24, o.dx / 30 + o.vx * 14));
+  const paint = (o, y = 0) => { o.c.style.transform = `translate(${o.dx}px, ${y}px) rotate(${tilt(o).toFixed(2)}deg)`; };
+  const feel = (o, dx) => { const t = performance.now(), dt = Math.max(8, t - (o.t0 || t - 16)); o.rv = (dx - o.dx) / dt; o.vx = o.vx * 0.5 + o.rv * 0.5; o.t0 = t; o.dx = dx; };
+  const decay = (o, get) => { const f = () => { if (get() !== o) return; o.vx *= 0.86; paint(o, o.y || 0); if (Math.abs(o.vx) > 0.002) o.raf = requestAnimationFrame(f); else o.raf = 0; }; if (!o.raf) o.raf = requestAnimationFrame(f); };
+  // ao soltar sem decidir: volta com um balanço (passa um pouco do centro e assenta)
+  const reset = (c) => { c.style.transition = "transform .55s cubic-bezier(.34,1.56,.64,1)"; c.style.transform = ""; c.classList.remove("to-yes", "to-no"); };
   document.addEventListener("pointerdown", (ev) => {
     const c = ev.target.closest(".tc-top"); if (!c || ev.target.closest("a,button")) return;
-    d = { c, x: ev.clientX, y: ev.clientY, dx: 0, dy: 0 }; c.setPointerCapture?.(ev.pointerId); c.style.transition = "none";
+    d = { c, x: ev.clientX, y: ev.clientY, dx: 0, dy: 0, vx: 0 }; c.setPointerCapture?.(ev.pointerId); c.style.transition = "none";
   });
   document.addEventListener("pointermove", (ev) => {
     if (!d) return;
-    d.dx = ev.clientX - d.x; d.dy = ev.clientY - d.y;
-    d.c.style.transform = `translate(${d.dx}px, ${Math.min(0, d.dy)}px) rotate(${d.dx / 18}deg)`;
+    feel(d, ev.clientX - d.x); d.dy = ev.clientY - d.y; d.y = Math.min(0, d.dy);
+    paint(d, d.y); decay(d, () => d);
     d.c.classList.toggle("to-yes", d.dx > 60); d.c.classList.toggle("to-no", d.dx < -60);
   });
   const end = () => {
     if (!d) return;
-    const { c, dx, dy } = d; d = null; const id = c.dataset.tid; window._tcMovedAt = Math.abs(dx) + Math.abs(dy) > 8 ? Date.now() : 0;
-    if (Math.abs(dx) > 110) {
-      c.style.transition = "transform .28s ease-out"; c.style.transform = `translate(${dx > 0 ? 140 : -140}%, 0) rotate(${dx > 0 ? 18 : -18}deg)`;
+    const { c, dx, dy } = d, vx = performance.now() - (d.t0 || 0) < 80 ? d.rv || 0 : 0; d = null; const id = c.dataset.tid; window._tcMovedAt = Math.abs(dx) + Math.abs(dy) > 8 ? Date.now() : 0;
+    // decide pela distância ou por um peteleco rápido
+    if (Math.abs(dx) > 110 || (Math.abs(dx) > 40 && Math.abs(vx) > 0.7 && Math.sign(vx) === Math.sign(dx))) {
+      c.style.transition = "transform .28s ease-out"; c.style.transform = `translate(${dx > 0 ? 140 : -140}%, 0) rotate(${dx > 0 ? 24 : -24}deg)`;
       haptic();
       setTimeout(() => triDecide(id, dx > 0 ? "queue" : "dismissed"), 200);
     } else if (dy < -110) {
@@ -1077,14 +1100,14 @@ async function triDecide(id, to) {
     if (Date.now() < lockUntil) { if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) ev.preventDefault(); return; } // engole a inércia
     if (!w && Math.abs(ev.deltaX) <= Math.abs(ev.deltaY)) return; // rolagem vertical segue normal
     ev.preventDefault();
-    if (!w || w.c !== c) { w = { c, dx: 0 }; c.style.transition = "none"; }
-    w.dx -= ev.deltaX * (ev.deltaMode === 1 ? 16 : 1);
-    c.style.transform = `translate(${w.dx}px, 0) rotate(${w.dx / 18}deg)`;
+    if (!w || w.c !== c) { w = { c, dx: 0, vx: 0 }; c.style.transition = "none"; }
+    feel(w, w.dx - ev.deltaX * (ev.deltaMode === 1 ? 16 : 1));
+    paint(w); decay(w, () => w);
     c.classList.toggle("to-yes", w.dx > 60); c.classList.toggle("to-no", w.dx < -60);
     clearTimeout(w.t);
     if (Math.abs(w.dx) > 150) {
       const { dx } = w, id = c.dataset.tid; w = null; lockUntil = Date.now() + 700;
-      c.style.transition = "transform .28s ease-out"; c.style.transform = `translate(${dx > 0 ? 140 : -140}%, 0) rotate(${dx > 0 ? 18 : -18}deg)`;
+      c.style.transition = "transform .28s ease-out"; c.style.transform = `translate(${dx > 0 ? 140 : -140}%, 0) rotate(${dx > 0 ? 24 : -24}deg)`;
       setTimeout(() => triDecide(id, dx > 0 ? "queue" : "dismissed"), 200);
       return;
     }
@@ -1733,7 +1756,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-12 · 62</div>
+    <div class="hint">Versão 2026-12-16 · 63</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -2139,7 +2162,7 @@ const fmtT = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3
 function trHtml(e) {
   const r = TR.get(e.id);
   if (!r) return `<button class="btn small" data-act="tr-load" data-id="${e.id}">Ver transcrição</button>`;
-  if (r.loading) return `<div class="hint" style="margin:0">Procurando transcrição…</div>`;
+  if (r.loading) return `<button class="btn small busy" disabled>Procurando transcrição…</button>`;
   if (r.state !== "ready") {
     const msg = { requested: "Na fila do Mac. Fica pronta alguns minutos depois que o Fila Ilha pegar (com o Mac ligado).", working: "O Mac está transcrevendo agora…", failed: "O Mac não conseguiu transcrever este episódio." }[r.state];
     return `${msg ? `<div class="hint" style="margin:0 0 8px">${msg}</div>` : `<div class="hint" style="margin:0 0 8px">O programa não publica transcrição deste episódio.</div>`}
@@ -2341,8 +2364,44 @@ const VIA = { natacao: ["🏊", "Natação"], corrida: ["🏃", "Corrida"], peda
 const VIA_NEXT = { normal: "natacao", natacao: "corrida", corrida: "pedal", pedal: "normal" };
 // Episódios na lista Natação estão (ou vão) no fone: ficam fora do Seu dia e do Sortear pra não ouvir duas vezes
 function swimSet() { const l = state.lists?.find((x) => x.slug === "natacao"); return new Set((l?.fila_list_items || []).map((i) => i.episode_id)); }
-function swimOk(id) { return !swimSet().has(id) || confirm("Esse episódio está no fone de natação. Ouvir aqui mesmo assim?"); }
+// Segurar pra confirmar: o botão enche enquanto você segura e esvazia se soltar antes.
+// Confirma ao soltar com ele cheio (é um toque de verdade, então ainda dá pra abrir link)
+function holdConfirm(msg, label, onYes) {
+  const box = $("#hold"), b = box.querySelector(".hb");
+  box.querySelector("p").textContent = msg; b.querySelector("span").textContent = label;
+  let p = 0, holding = false, raf = 0, last = 0, buzzed = false;
+  const set = (v) => { p = v; b.style.setProperty("--p", v.toFixed(3)); b.classList.toggle("full", v >= 1); if (v >= 1 && !buzzed) { buzzed = true; haptic(); } if (v < 1) buzzed = false; };
+  const tick = (t) => { const dt = Math.min(50, t - (last || t)); last = t; set(Math.max(0, Math.min(1, p + (holding ? dt / 750 : -dt / 300)))); raf = (holding && p < 1) || (!holding && p > 0) ? requestAnimationFrame(tick) : 0; };
+  const run = () => { last = 0; if (!raf) raf = requestAnimationFrame(tick); };
+  const close = () => { holding = false; cancelAnimationFrame(raf); raf = 0; box.classList.remove("show"); document.removeEventListener("keydown", key, true); document.removeEventListener("keyup", key, true); };
+  const down = () => { holding = true; run(); };
+  const up = () => { if (!holding) return; holding = false; if (p >= 1) { close(); onYes(); } else run(); };
+  const key = (ev) => {
+    if (ev.key === "Escape") { ev.preventDefault(); return close(); }
+    if (ev.key !== "Enter" && ev.key !== " ") return; ev.preventDefault();
+    if (ev.type === "keydown" && !ev.repeat) down(); else if (ev.type === "keyup") up();
+  };
+  b.onpointerdown = (ev) => { ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch (_) { /* sem captura */ } down(); };
+  b.onpointerup = up;
+  b.onpointercancel = () => { holding = false; run(); };
+  b.oncontextmenu = (ev) => ev.preventDefault();
+  box.querySelector(".hx").onclick = close;
+  box.onclick = (ev) => { if (ev.target === box) close(); };
+  document.addEventListener("keydown", key, true); document.addEventListener("keyup", key, true);
+  set(0); box.classList.add("show");
+}
+// episódio que está no fone: pede pra segurar antes de ouvir aqui
+function swimAsk(id, go) { if (!swimSet().has(id)) return go(); holdConfirm("Esse episódio está no fone de natação. Ouvir aqui mesmo assim?", "Segure pra ouvir aqui", go); }
 function patchLocal(id, patch) { const e = state.episodes.find((x) => x.id === id); if (e) Object.assign(e, patch); }
+// Botão que vira barra: se a ação demora, o fundo do botão enche como progresso e completa no fim
+function busy(el, pr) {
+  if (!el.classList.contains("btn") || !pr?.finally) return;
+  const h = setTimeout(() => el.isConnected && el.classList.add("busy"), 180);
+  pr.finally(() => {
+    clearTimeout(h); if (!el.classList.contains("busy")) return;
+    el.classList.add("ok"); setTimeout(() => el.classList.remove("busy", "ok"), 300);
+  });
+}
 async function act(el) {
   const { act: a, id, slug } = el.dataset;
   try {
@@ -2380,7 +2439,7 @@ async function act(el) {
       await api("/shows", { id: Number(id), favorite: s.favorite });
       return toast(s.favorite ? `★ ${s.title}: vai avisar quando sair episódio` : `${s.title} saiu dos favoritos`);
     }
-    if (a === "play") { const e = state.episodes.find((x) => x.id === id); return e && swimOk(e.id) && playHere(e); }
+    if (a === "play") { const e = state.episodes.find((x) => x.id === id); return e && swimAsk(e.id, () => playHere(e)); }
     if (a === "via") {
       const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
       const to = VIA_NEXT[e.heard_via || "normal"]; e.heard_via = to; patchLocal(id, { heard_via: to });
@@ -2400,7 +2459,9 @@ async function act(el) {
     if (a === "ilha-start") return ilhaStart();
     if (a === "ilha-pick") return ilhaPick(id, el.dataset.sec);
     if (a === "nat-fill") { el.disabled = true; toast("Montando a Natação…"); return natFill(Number(el.dataset.min)); }
-    if (a === "nat-clear") { await api("/lists/natacao", { op: "clear" }); state.lists = await api("/lists"); return render(); }
+    if (a === "nat-clear") return holdConfirm("Tirar todos os episódios da Natação? Os arquivos no fone saem na próxima vez que você plugar.", "Segure pra limpar", async () => {
+      try { await api("/lists/natacao", { op: "clear" }); state.lists = await api("/lists"); render(); } catch (e) { toast(e.message); }
+    });
     if (a === "pl-close") { playerSave(); player.audio.pause(); player.ep = null; player.queue = []; return drawPlayer(); }
     if (a === "open-search") { state.prevTab = state.tab === "search" ? state.prevTab : state.tab; state.tab = "search"; render(); setTimeout(() => $("#q")?.focus(), 50); return; }
     if (a === "q-clear") { state.q = ""; const i = $("#q"); if (i) i.value = ""; render(); $("#q")?.focus(); return; }
@@ -2568,7 +2629,7 @@ async function act(el) {
 }
 document.addEventListener("click", (ev) => {
   const ap = ev.target.closest('a[href*="podcasts.apple.com"],a[href*="youtu"]');
-  if (ap) { const id = ap.closest("[data-ep]")?.dataset.ep || (ap.closest("#esheet") ? state.ep : null); if (id && !swimOk(id)) { ev.preventDefault(); return; } if (id) { markOpened(id); setTimeout(render, 300); } return; }
+  if (ap) { const id = ap.closest("[data-ep]")?.dataset.ep || (ap.closest("#esheet") ? state.ep : null); if (id && swimSet().has(id)) { ev.preventDefault(); const href = ap.href; return holdConfirm("Esse episódio está no fone de natação. Ouvir aqui mesmo assim?", "Segure pra abrir", () => { window.open(href, "_blank", "noopener"); markOpened(id); setTimeout(render, 300); }); } if (id) { markOpened(id); setTimeout(render, 300); } return; }
   const pd = ev.target.closest("[data-pickdur]");
   if (pd) { state.pickDur = pd.dataset.pickdur; LS.set("pickDur", state.pickDur); state.pickId = null; _pickSkip.clear(); return render(); }
   const go = ev.target.closest("[data-go]");
@@ -2583,7 +2644,7 @@ document.addEventListener("click", (ev) => {
     if (epEl.closest(".tc-top") && window._tcMovedAt && Date.now() - window._tcMovedAt < 400) return;
     return openEp(epEl.dataset.ep);
   }
-  if (t && t.tagName !== "SELECT") { ev.preventDefault(); act(t); return; }
+  if (t && t.tagName !== "SELECT") { ev.preventDefault(); busy(t, act(t)); return; }
   const dt = ev.target.closest("[data-daytarget]");
   if (dt) { LS.set("dayTarget", Number(dt.dataset.daytarget)); return render(); }
   const ar = ev.target.closest("[data-areason]");
