@@ -348,6 +348,7 @@ details summary::-webkit-details-marker{display:none}
 .stats.four{grid-template-columns:repeat(4,1fr)}
 @media (max-width:520px){.stats.four{grid-template-columns:repeat(2,1fr)}}
 .stat{padding:14px;border-radius:20px}
+button.stat{font:inherit;color:inherit;text-align:left;border:.5px solid var(--glass-edge);cursor:pointer}button.stat.on{outline:2px solid var(--accent);outline-offset:-2px}
 .stat .k{font-size:13px;color:var(--muted);font-weight:600}
 .stat .v{font-size:28px;font-weight:700;letter-spacing:-.01em;margin-top:4px;font-variant-numeric:tabular-nums}
 .stat .v small{font-size:15px;font-weight:600;color:var(--muted);margin-left:2px}
@@ -385,6 +386,17 @@ details summary::-webkit-details-marker{display:none}
 .es-body{overflow-y:auto;padding:2px 18px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;flex:1;min-height:0}
 .es-body .desc{font-size:15px;line-height:1.5;color:var(--ink2);white-space:pre-line}
 .es-sec{margin-top:16px}
+.stars{display:flex;gap:4px;align-items:center}
+.stars button{width:44px;height:44px;border:0;background:none;padding:0;font-size:30px;line-height:1;cursor:pointer;color:var(--line);display:grid;place-items:center;transition:transform .14s cubic-bezier(.3,1.4,.5,1)}
+.stars button.on{color:#f5a524}.stars button:active{transform:scale(.85)}
+.stars small{margin-left:8px;color:var(--muted);font-size:13px}
+.note-in{width:100%;box-sizing:border-box;min-height:84px;resize:vertical;border:.5px solid var(--glass-edge);background:var(--fill);border-radius:14px;padding:10px 12px;font:inherit;font-size:15px;line-height:1.45;color:var(--ink);outline:none}
+.note-in:focus{border-color:var(--accent)}
+.note-st{font-size:12px;color:var(--muted);margin-top:4px;min-height:16px}
+.pill.rate-p{background:rgba(245,165,36,.16);color:#b97700}
+.rate-row{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:14px;margin:3px 0}
+.rate-row .track{height:8px}.rate-row b{color:#f5a524;font-weight:600}
+.li .nt{font-size:13px;color:var(--ink2);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tr-box{margin-top:4px}
 .tr-q{width:100%;margin:0 0 10px}
 .tr-seg{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:6px 0;font-size:15px;line-height:1.5}
@@ -480,6 +492,8 @@ html.ilha #ilha{display:flex;flex-direction:column;height:100vh;user-select:none
 /* Botão sem ícone desenhado (🏊, rótulos) que muda de estado: o conteúdo inteiro sai do desfoque. */
 @keyframes txt-in{from{filter:blur(3px);opacity:.35}}
 .swap-t{animation:txt-in .22s ease-out}.swap-t.pulse{animation:pulse .5s cubic-bezier(.3,1.6,.5,1),txt-in .22s ease-out}
+/* Fileiras que rolam pro lado não podem rolar pra cima/baixo (a área de toque dos chips passava da altura e a fileira "mexia"). */
+.filters,.actions .scroll{overflow-y:hidden;overscroll-behavior-x:contain}
 /* Lei de Fitts: botões pequenos ganham uma área de toque invisível de ~44pt, sem mudar o desenho. */
 .chip.small,.seg-b,button.pill,.round.small,.btn.small,.tg{position:relative}
 .chip.small::before,.round.small::before,.btn.small::before,.tg::before{content:"";position:absolute;inset:-6px -3px;border-radius:inherit}
@@ -564,7 +578,7 @@ const state = {
   open: {}, loaded: false,
   swipeList: LS.get("swipeList", "hoje"),
   inboxMode: LS.get("inboxMode", "list"),
-  doneRange: LS.get("doneRange", "30d"),
+  doneRange: LS.get("doneRange", "month"),
   guestSort: LS.get("guestSort", "count"),
   showSort: LS.get("showSort", "count"),
 };
@@ -831,7 +845,7 @@ function cardInner(e, mode) {
       <img class="art" src="${esc(e.artwork || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <div class="dense-t" data-act="toggle" data-id="${e.id}">
         <div class="title">${esc(e.title)}</div>
-        <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${mode === "inbox" || mode === "queue" ? `<span>· ${ago(e.pub_date).toLowerCase()}</span>` : ""}${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}</div>
+        <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${mode === "inbox" || mode === "queue" ? `<span>· ${ago(e.pub_date).toLowerCase()}</span>` : ""}${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>${rateBadge(e)}` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}</div>
       </div>
       ${mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="round small swim-b ${swimSet().has(e.id) ? "on" : ""}" data-act="list" data-slug="natacao" data-id="${e.id}" aria-label="${swimSet().has(e.id) ? "Tirar do fone" : "Mandar pro fone"}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊</button>` : ""}
       ${quick ? `<button class="round small ${mode === "queue" ? "accent" : "glass"}" data-act="${quick[0]}" data-id="${e.id}" aria-label="${quick[2]}">${quick[1]}</button>` : ""}
@@ -849,7 +863,7 @@ function cardInner(e, mode) {
           <span>${ago(e.pub_date)}</span><span>·</span><span>${fmtDur(e.duration_sec)}</span>${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}
         </div>
         <div class="meta" style="margin-top:6px">
-          ${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>` : mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="pill ${swimSet().has(e.id) ? "swim-p" : "swim-add"}" data-act="list" data-slug="natacao" data-id="${e.id}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊 ${swimSet().has(e.id) ? "No fone" : "Pro fone"}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}
+          ${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>${rateBadge(e)}` : mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="pill ${swimSet().has(e.id) ? "swim-p" : "swim-add"}" data-act="list" data-slug="natacao" data-id="${e.id}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊 ${swimSet().has(e.id) ? "No fone" : "Pro fone"}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}
           ${isYT ? jp("platform", "youtube", "YouTube", "pill yt") : ""}
           ${e.auto_reason ? `<span class="pill auto" title="${esc(e.auto_reason)}">Automático</span>` : ""}
           ${e.theme ? jp("theme", e.theme, esc(e.theme)) : `<span class="pill">Sem tema</span>`}
@@ -1272,6 +1286,14 @@ function clusters(list) {
   _clusterCache = { key, map, groups };
   return _clusterCache;
 }
+// Notas por programa, tema e estante: média de (nota − 3)/2, encolhida quando há poucas notas
+function rateAff() {
+  const acc = { s: {}, t: {}, sh: {} };
+  const add = (o, k, v) => { if (!k) return; (o[k] ??= [0, 0]); o[k][0] += v; o[k][1]++; };
+  (state.stats?.ratings || []).forEach((x) => { const v = (x.r - 3) / 2; add(acc.s, x.s, v); add(acc.t, x.t, v); (x.sh || []).forEach((k) => add(acc.sh, k, v)); });
+  const fin = (o) => Object.fromEntries(Object.entries(o).map(([k, [sum, n]]) => [k, sum / (n + 1)]));
+  return { s: fin(acc.s), t: fin(acc.t), sh: fin(acc.sh) };
+}
 function affinity() {
   const st = state.stats || {};
   const th = Object.fromEntries((st.themes_365 || []).map((t) => [t.theme, t.min]));
@@ -1282,14 +1304,14 @@ function affinity() {
 // estantes do seu histórico recente, o que está em alta na Fila (últimos 7 dias), assunto repetido e validade.
 const _int = new Map(); let _intKey = "";
 function intensity(e) {
-  const key = state.episodes.length + ":" + (state.stats?.count || 0) + ":" + (state._queueClusters?.groups?.length || 0);
+  const key = state.episodes.length + ":" + (state.stats?.count || 0) + ":" + (state._queueClusters?.groups?.length || 0) + ":" + (state.stats?.ratings?.length || 0);
   if (key !== _intKey) { _int.clear(); _intKey = key; }
   if (_int.has(e.id)) return _int.get(e.id);
   const open = state.episodes.filter((x) => ["inbox", "queue", "listening"].includes(x.status));
   const shelfMin = {};
   state.episodes.filter((x) => x.status === "done").forEach((x) => (x.shelves || []).forEach((k) => (shelfMin[k] = (shelfMin[k] || 0) + (x.duration_sec || 1800))));
   const slMax = Math.max(1, ...Object.values(shelfMin));
-  const af = affinity();
+  const af = affinity(), ra = rateAff();
   const trend = {};
   open.filter((x) => Date.now() - new Date(x.pub_date || x.saved_at) < 7 * DAY).forEach((x) => [x.theme, ...(x.shelves || [])].forEach((k) => k && (trend[k] = (trend[k] || 0) + 1)));
   const trMax = Math.max(1, ...Object.values(trend));
@@ -1300,8 +1322,11 @@ function intensity(e) {
     const tr = Math.max(0, ...[x.theme, ...(x.shelves || [])].map((k) => (trend[k] || 0) / trMax));
     const g = state._queueClusters?.map.get(x.id), topic = g ? Math.min(1, (g.eps.length - 1) / 4) : 0;
     const vc = validity(x).cls, fr = vc === "soon" ? 1 : vc === "fresh" ? 0.6 : vc === "old" ? 0 : 0.3;
-    const parts = { ta, sa, slA, tr, topic, fr };
-    return { s: 0.22 * ta + 0.22 * sa + 0.2 * slA + 0.14 * tr + 0.1 * topic + 0.12 * fr, parts };
+    // suas notas: programa/tema/estante que você avaliou bem sobe, mal desce (−1 a 1)
+    const rs = ra.s[x.show_title] || 0, rt = ra.t[x.theme] || 0, rsh = (x.shelves || []).map((k) => ra.sh[k] || 0).sort((a, b) => Math.abs(b) - Math.abs(a))[0] || 0;
+    const rate = Math.max(-1, Math.min(1, 0.55 * rs + 0.25 * rt + 0.2 * rsh));
+    const parts = { ta, sa, slA, tr, topic, fr, rate };
+    return { s: 0.22 * ta + 0.22 * sa + 0.2 * slA + 0.14 * tr + 0.1 * topic + 0.12 * fr + 0.18 * rate, parts };
   };
   const scored = open.map((x) => [x.id, raw(x)]);
   const sorted = scored.map(([, r]) => r.s).sort((a, b) => a - b), n = sorted.length;
@@ -1317,6 +1342,7 @@ function intenBar(e) {
 }
 function intenWhy(e) {
   const { v, parts: p } = intensity(e), w = [];
+  if (p.rate > 0.3) w.push("parecido com o que você deu nota alta"); else if (p.rate < -0.3) w.push("parecido com o que você deu nota baixa");
   if (p.sa > 0.4) w.push("programa que você ouve muito"); else if (p.ta > 0.6) w.push("tema que você mais ouve");
   if (p.slA > 0.35) w.push("estantes do seu histórico");
   if (p.tr > 0.6) w.push("em alta na sua Fila");
@@ -1769,14 +1795,15 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-16 · 66</div>
+    <div class="hint">Versão 2026-12-17 · 68</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
 }
 
 // ---------- Ouvidos: período escolhido vale pra temas, programas e lista ----------
-const RANGES = [["today", "Hoje"], ["week", "Esta semana"], ["lastweek", "Última semana"], ["7d", "7 dias"], ["month", "Este mês"], ["lastmonth", "Último mês"], ["30d", "30 dias"], ["12m", "12 meses"], ["lastyear", "Último ano"], ["all", "Tudo"]];
+// Poucos períodos nos chips; os corridos (7, 30 dias, 12 meses) abrem tocando nos cartões do topo.
+const RANGES = [["today", "Hoje"], ["week", "Semana"], ["month", "Mês"], ["lastmonth", "Mês passado"], ["year", "Este ano"], ["all", "Tudo"]];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 function rangeBounds(k) {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
@@ -1792,6 +1819,7 @@ function rangeBounds(k) {
     "30d": [ago(30), null, "últimos 30 dias"],
     "12m": [ago(365), null, "últimos 12 meses"],
     lastyear: [new Date(y - 1, 0, 1), new Date(y, 0, 1), String(y - 1)],
+    year: [new Date(y, 0, 1), null, `${y} até hoje`],
     all: [null, null, "todo o histórico"],
   }[k] || [ago(30), null, "últimos 30 dias"];
   return { from: r[0], to: r[1], label: r[2] };
@@ -1813,7 +1841,7 @@ async function loadRange(k, more) {
   if (state.tab === "done") render();
 }
 function viewDone() {
-  const k = state.doneRange || "30d", b = rangeBounds(k);
+  const k = state.doneRange || "month", b = rangeBounds(k);
   $("#filterbar").innerHTML = `<div class="filters">${RANGES.map(([v, l]) => `<button class="chip small ${k === v ? "on" : ""}" data-range="${v}">${l}</button>`).join("")}</div>`;
   const st = state.stats || {};
   const total = st.count ?? 0;
@@ -1843,10 +1871,8 @@ function viewDone() {
   const t0 = new Date(); t0.setHours(0, 0, 0, 0);
   const minToday = Math.round(state.episodes.filter((e) => e.status === "done" && e.done_at && new Date(e.done_at) >= t0).reduce((s, e) => s + (e.duration_sec || 0) / 60, 0));
   let html = `<div class="stats four">
-    <div class="stat glass"><div class="k">Hoje</div><div class="v">${fmtHours(minToday)}</div></div>
-    <div class="stat glass"><div class="k">7 dias</div><div class="v">${fmtHours(st.min_7 || 0)}</div></div>
-    <div class="stat glass"><div class="k">30 dias</div><div class="v">${fmtHours(st.min_30 || 0)}</div></div>
-    <div class="stat glass"><div class="k">12 meses</div><div class="v">${fmtHours(st.min_365 || 0)}</div></div>
+    ${[["today", "Hoje", minToday], ["7d", "7 dias", st.min_7], ["30d", "30 dias", st.min_30], ["12m", "12 meses", st.min_365]].map(([r, l, v]) =>
+      `<button class="stat glass${k === r ? " on" : ""}" data-range="${r}"><div class="k">${l}</div><div class="v">${fmtHours(v || 0)}</div></button>`).join("")}
   </div>`;
   const label = b.label.charAt(0).toUpperCase() + b.label.slice(1);
   html += `<div class="hint" style="margin:14px 4px 0"><b style="color:var(--ink)">${esc(label)}</b> · ${Number(data.count || 0).toLocaleString("pt-BR")} episódio${data.count == 1 ? "" : "s"}${data.count ? ` · ${(data.min || 0) >= 600 ? Math.round(data.min / 60).toLocaleString("pt-BR") + "h" : fmtLong(Math.round(data.min || 0) * 60)}` : ""}${tail}</div>`;
@@ -1860,6 +1886,21 @@ function viewDone() {
       `<div class="via-row"><span class="e">${VIA[k][0]}</span><b>${VIA[k][1]}</b><span class="h">${fmtLong(via[k].sec)} · ${Math.round(100 * via[k].sec / tot)}%</span>
       <small>${via[k].n} ep${via[k].shows.length ? ` · ${via[k].shows.map(esc).join(", ")}` : ""}</small></div>`).join("")}
       <div class="hint" style="margin-top:6px">Natação vem do fone (confirmado no Mac). Corrida e pedal são estimados pelas listas Corrida/Longão e Pedal. Toque na etiqueta de um episódio pra corrigir.</div></div>`;
+  }
+  const rated = rd?.rated || [];
+  if (rated.length) {
+    const cnt = [0, 0, 0, 0, 0, 0]; rated.forEach((x) => cnt[x.rating]++);
+    const avg = rated.reduce((a, x) => a + x.rating, 0) / rated.length, mx = Math.max(...cnt);
+    const bySh = {}; rated.forEach((x) => { if (x.show_title) (bySh[x.show_title] ??= []).push(x.rating); });
+    const shAvg = Object.entries(bySh).filter(([, v]) => v.length > 1).map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length, v.length]).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+    const fmtA = (n) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+    const top = rated.filter((x) => x.rating >= 4), lim = state.rngMore?.rated ? 100 : 5;
+    html += `<div class="section-title">Suas notas <span class="n" style="font-weight:500;color:var(--muted);font-size:15px">${rated.length} · média ${fmtA(avg)}</span></div><div class="panel">
+      ${[5, 4, 3, 2, 1].map((n) => `<div class="rate-row"><b>${"★".repeat(n)}</b><div class="track"><div class="fill" style="width:${cnt[n] ? Math.max(4, (cnt[n] / mx) * 100) : 0}%"></div></div><span class="n">${cnt[n]}</span></div>`).join("")}
+      ${shAvg.length ? `<div class="hint" style="margin-top:8px">Programas com melhor nota: ${shAvg.slice(0, 3).map(([k, a]) => `${esc(k)} (${fmtA(a)})`).join(", ")}${shAvg.length > 3 && shAvg[shAvg.length - 1][1] < 3 ? `<br>Com pior nota: ${esc(shAvg[shAvg.length - 1][0])} (${fmtA(shAvg[shAvg.length - 1][1])})` : ""}</div>` : ""}
+      ${top.length ? `<div class="es-lbl" style="margin:12px 0 4px">Mais a sua cara</div>${top.slice(0, lim).map((x) => `<div class="li" data-ep="${x.id}"><img src="${esc(x.artwork || "")}" alt="" onerror="this.style.visibility='hidden'"><div class="t"><div class="a">${esc(x.title)}</div><div class="b">${"★".repeat(x.rating)} · ${esc(x.show_title || "")}</div>${x.note ? `<div class="nt">📝 ${esc(x.note)}</div>` : ""}</div></div>`).join("")}
+      ${top.length > 5 ? `<div class="row" style="justify-content:center"><button class="btn small" data-act="rng-more" data-k="rated">${state.rngMore?.rated ? "Ver menos" : `Ver todos (${top.length})`}</button></div>` : ""}` : ""}
+    </div>`;
   }
   if (data.themes?.length) html += `<div class="section-title">Temas</div>` + bars(data.themes, "theme", 8, "themes");
   if (data.shows?.length) html += `<div class="section-title">Programas</div>` + bars(data.shows, "show", 10, "shows");
@@ -2216,6 +2257,51 @@ document.addEventListener("input", (ev) => {
   const n = $(`[data-trq="${i.dataset.trq}"]`); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} }
 });
 function epMode(e) { return e.status === "inbox" ? "inbox" : e.status === "done" ? "done" : ["archived", "dismissed"].includes(e.status) ? "archive" : "queue"; }
+// Nota (1–5) e anotação do que você ouviu: opcionais. Aparecem no card de Ouvidos e pesam na intensidade.
+const rateBadge = (e) => (e.rating ? `<span class="pill rate-p" title="Sua nota">★ ${e.rating}</span>` : "") + (e.note ? `<span class="pill" title="${esc(e.note.slice(0, 120))}">📝</span>` : "");
+const RATE_TXT = ["", "Não gostei", "Fraco", "Ok", "Bom", "Excelente"];
+function rateHtml(e) {
+  return `<div class="es-sec"><div class="es-lbl">Sua nota <span style="text-transform:none;letter-spacing:0;font-weight:500">· opcional</span></div>
+    <div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button class="${(e.rating || 0) >= n ? "on" : ""}" data-act="rate" data-r="${n}" data-id="${e.id}" aria-label="${n} estrela${n > 1 ? "s" : ""}">★</button>`).join("")}<small>${e.rating ? `${RATE_TXT[e.rating]} · toque de novo pra tirar` : "Quanto esse foi a sua cara?"}</small></div></div>
+  ${researchHtml(e)}
+  <div class="es-sec"><div class="es-lbl">Anotações</div><textarea class="note-in" id="ep-note" data-id="${e.id}" placeholder="O que ficou desse episódio? Ideias, citações, por que gostou ou não…" maxlength="5000">${esc(e.note || "")}</textarea><div class="note-st" id="note-st"></div></div>`;
+}
+// Guardar pra pesquisa: pede a transcrição (do programa ou do Mac) e ela vai pra página do episódio no Notion e pra busca do app
+function researchHtml(e) {
+  const isYT = e.platform === "youtube" || /youtu\.?be/.test(e.url || ""), st = TR.get(e.id)?.state === "ready" ? "ready" : e.transcript_state;
+  if (!e.transcript_keep) return `<div class="es-sec"><div class="es-lbl">Pesquisa</div><button class="btn small" data-act="tr-keep" data-id="${e.id}">${I.archive}Guardar transcrição pra pesquisa</button>
+    <div class="hint" style="margin-top:6px">Busca a transcrição (a do programa ou feita no seu Mac), coloca na página do episódio no Notion e deixa o texto achável na busca do app.</div></div>`;
+  const msg = st === "ready" ? "✓ Transcrição guardada: está na página do episódio no Notion e na busca do app."
+    : st === "failed" ? "O Mac não conseguiu transcrever este episódio."
+    : isYT && !e.audio_url ? "Episódio do YouTube: o Mac não consegue baixar o áudio. Fica guardado só se o programa publicar transcrição."
+    : st === "working" ? "O Mac está transcrevendo agora. Vai pro Notion quando terminar."
+    : "Na fila do Mac. Fica pronta alguns minutos depois que o Fila Ilha pegar (com o Mac ligado) e vai sozinha pro Notion.";
+  return `<div class="es-sec"><div class="es-lbl">Pesquisa</div><div class="hint" style="margin:0 0 8px">${msg}</div><div class="wrap">
+    ${st === "ready" ? `<button class="btn small" data-act="tr-copy" data-id="${e.id}">${I.copy}Copiar transcrição</button>` : st === "failed" ? `<button class="btn small" data-act="tr-keep" data-id="${e.id}">${I.restore}Tentar de novo</button>` : `<button class="btn small" data-act="tr-keep" data-id="${e.id}">${I.restore}Atualizar</button>`}</div></div>`;
+}
+async function trText(id) {
+  let r = TR.get(id); if (r?.state !== "ready") { r = await api(`/episodes/${id}/transcript`); if (r.state === "ready") TR.set(id, r); }
+  if (r?.state !== "ready") throw new Error("Transcrição ainda não está pronta");
+  const e = state.episodes.find((x) => x.id === id) || EPS.get(id) || {};
+  const head = `${e.title || ""}\n${e.show_title || ""}${e.pub_date ? " · " + new Date(e.pub_date).toLocaleDateString("pt-BR") : ""}\n${e.url || e.apple_url || ""}\n\n`;
+  return head + r.segments.map((g) => (g.t >= 0 ? `[${fmtT(g.t)}] ` : "") + (g.s ? g.s + ": " : "") + g.x).join("\n");
+}
+let _noteT = null;
+async function saveNote(id, text) {
+  clearTimeout(_noteT); _noteT = null;
+  const e = state.episodes.find((x) => x.id === id) || EPS.get(id); const t = text.trim() || null;
+  if (e && (e.note || null) === t) return;
+  if (e) e.note = t; patchLocal(id, { note: t });
+  (state.rng?.data?.episodes || []).forEach((x) => x.id === id && (x.note = t));
+  const st = $("#note-st"); if (st) st.textContent = "Salvando…";
+  try { await api(`/episodes/${id}`, { note: t }); if ($("#note-st")) $("#note-st").textContent = "Salvo"; }
+  catch (err) { if ($("#note-st")) $("#note-st").textContent = "Não salvou: " + err.message; }
+}
+document.addEventListener("input", (ev) => { const n = ev.target.closest?.("#ep-note"); if (!n) return; const st = $("#note-st"); if (st) st.textContent = ""; clearTimeout(_noteT); _noteT = setTimeout(() => saveNote(n.dataset.id, n.value), 1200); });
+// fechar o detalhe ou sair do app logo depois de digitar também salva
+function flushNote() { const n = $("#ep-note"); if (n && _noteT) saveNote(n.dataset.id, n.value); }
+document.addEventListener("visibilitychange", () => document.hidden && flushNote());
+document.addEventListener("focusout", (ev) => { const n = ev.target.closest?.("#ep-note"); if (n) saveNote(n.dataset.id, n.value); });
 function epSheet(e) {
   const mode = epMode(e), v = validity(e), isYT = e.platform === "youtube" || /youtu\.?be/.test(e.url || "");
   const link = isYT ? (e.url || e.apple_url) : appleLink(e);
@@ -2249,6 +2335,7 @@ function epSheet(e) {
     ${["inbox", "queue"].includes(mode) ? (() => { const iw = intenWhy(e); return `<div class="es-int"><span>Intensidade ${iw.label.toLowerCase()}</span>${intenBar(e)}</div>${iw.why ? `<div class="hint" style="margin:-6px 0 12px">${esc(iw.why)}</div>` : ""}`; })() : ""}
     ${mode === "queue" && prio(e).why.length ? `<div class="why" style="margin-bottom:10px">${esc(prio(e).why.join(" · "))}</div>` : ""}
     <div class="desc">${e.description === undefined ? "Carregando…" : esc(e.description || "Sem descrição.")}</div>
+    ${mode === "done" ? rateHtml(e) : ""}
     <div class="es-sec"><div class="es-lbl">Transcrição</div><div class="tr-box" id="tr-box">${trHtml(e)}</div></div>
     ${lists ? `<div class="es-sec"><div class="es-lbl">Listas do Watch</div><div class="wrap">${lists}</div></div>` : ""}
     <div class="es-sec"><div class="es-lbl">Validade</div><div class="wrap">${["news", "tech", "evergreen"].map((k) => `<button class="chip ${e.kind === k ? "on" : ""}" data-act="kind" data-kind="${k}" data-id="${e.id}">${KIND_LABEL[k]}</button>`).join("")}</div></div>
@@ -2267,6 +2354,8 @@ function renderEp() {
   const el = $("#esheet"), e = state.ep && (state.episodes.find((x) => x.id === state.ep) || EPS.get(state.ep));
   if (!e) return closeEp();
   const body = el.querySelector(".es-body"), top = body ? body.scrollTop : 0, same = el.dataset.id === e.id;
+  if (same && document.activeElement?.id === "ep-note") return; // não apaga o que você está escrevendo
+  if (!same) flushNote();
   const snap = same ? swapSnap(el) : new Map();
   el.innerHTML = epSheet(e); el.dataset.id = e.id;
   if (same) { el.querySelector(".es-body").scrollTop = top; swapMark(el, snap); }
@@ -2329,7 +2418,8 @@ async function openEp(id) {
   $("#esheet").style.transform = ""; haptic(); growFrom($("#esheet"), id) || $("#esheet").classList.add("show"); $("#scrim").classList.add("show");
   if (e.description === undefined) { const d = await api(`/episodes/${id}`).catch(() => ({})); e.description = d.description || ""; if (state.ep === id) renderEp(); }
 }
-function closeEp() { state.ep = null; const el = $("#esheet"); el.classList.remove("show"); el.dataset.id = ""; if (!$("#fsheet").classList.contains("show") && !$("#sheet").classList.contains("show")) $("#scrim").classList.remove("show"); }
+function closeEp() {
+  flushNote(); state.ep = null; const el = $("#esheet"); el.classList.remove("show"); el.dataset.id = ""; if (!$("#fsheet").classList.contains("show") && !$("#sheet").classList.contains("show")) $("#scrim").classList.remove("show"); }
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { if ($("#asheet").classList.contains("show")) return closeActions(); if (state.ep) closeEp(); } });
 // ---------- tocar e segurar num episódio: menu de ações rápidas ----------
 function openActions(id) {
@@ -2515,6 +2605,32 @@ async function act(el) {
       return toast(s.favorite ? `★ ${s.title}: vai avisar quando sair episódio` : `${s.title} saiu dos favoritos`);
     }
     if (a === "play") { const e = state.episodes.find((x) => x.id === id); return e && swimAsk(e.id, () => playHere(e)); }
+    if (a === "tr-keep") {
+      const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
+      const r = await api(`/episodes/${id}/transcript`, { keep: true });
+      e.transcript_keep = true; e.transcript_state = r.state; patchLocal(id, { transcript_keep: true, transcript_state: r.state });
+      if (r.state === "ready") TR.delete(id);
+      haptic(); render();
+      return toast(r.state === "ready" ? (r.notion ? "Transcrição guardada e enviada pro Notion" : r.notion_error ? "Guardada no app; o Notion falhou: " + r.notion_error : "Transcrição guardada") : "Pedido ao Mac: vai pro Notion quando ficar pronta");
+    }
+    if (a === "tr-copy") {
+      const cached = TR.get(id)?.state === "ready";
+      try {
+        if (cached || !window.ClipboardItem) await navigator.clipboard.writeText(await trText(id));
+        else await navigator.clipboard.write([new ClipboardItem({ "text/plain": trText(id).then((t) => new Blob([t], { type: "text/plain" })) })]);
+        haptic(); return toast("Transcrição copiada");
+      } catch (err) { return toast("Não consegui copiar: " + err.message); }
+    }
+    if (a === "rate") {
+      const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
+      const before = e.rating || null, n = Number(el.dataset.r), to = before === n ? null : n;
+      e.rating = to; patchLocal(id, { rating: to });
+      (state.rng?.data?.episodes || []).forEach((x) => x.id === id && (x.rating = to));
+      const rl = state.stats?.ratings; if (rl) { const i = rl.findIndex((x) => x.id === id); if (i >= 0) rl.splice(i, 1); if (to) rl.push({ id, s: e.show_title, t: e.theme, sh: e.shelves || [], r: to }); _intKey = ""; }
+      haptic(); render();
+      try { await api(`/episodes/${id}`, { rating: to }); } catch (err) { e.rating = before; patchLocal(id, { rating: before }); render(); throw err; }
+      state.rng = null; return;
+    }
     if (a === "via") {
       const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
       const to = VIA_NEXT[e.heard_via || "normal"]; e.heard_via = to; patchLocal(id, { heard_via: to });
@@ -2695,7 +2811,7 @@ async function act(el) {
     if (a === "unfollow") { await api("/shows", { id: Number(id), follow: el.dataset.follow === "true" }); return load(); }
     if (a === "copy-token") { try { await navigator.clipboard.writeText(LS.get("token", "")); toast("Token copiado. No outro aparelho, toque em Colar"); } catch { toast("Não consegui copiar"); } return; }
     if (a === "paste-token") { try { $("#token").value = (await navigator.clipboard.readText()).trim(); } catch { toast("Toque e segure no campo pra colar"); } return; }
-    if (a === "more-done") { loadRange(state.doneRange || "30d", true); return render(); }
+    if (a === "more-done") { loadRange(state.doneRange || "month", true); return render(); }
     if (a === "rng-more") { state.rngMore = { ...(state.rngMore || {}), [el.dataset.k]: !state.rngMore?.[el.dataset.k] }; return render(); }
     if (a === "notion-import") {
       el.disabled = true; let ins = 0, upd = 0, round = 0;
