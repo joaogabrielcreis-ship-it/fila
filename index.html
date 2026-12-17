@@ -1795,7 +1795,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-17 · 68</div>
+    <div class="hint">Versão 2026-12-17 · 69</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -1986,29 +1986,30 @@ function natPanel(total) {
   return `<div class="fs-l" style="margin-top:10px">Deixar a Natação com</div>
     <div class="wrap">${opts.map(([m, l]) => `<button class="chip small ${LS.get("natMin", 60) === m ? "on" : ""}" data-act="nat-fill" data-min="${m}">${l}</button>`).join("")}
       ${total ? `<button class="chip small" data-act="nat-clear">Limpar</button>` : ""}</div>
-    <div class="hint">Plugue o OpenSwim Pro no Mac (modo MP3) com o app Fila Ilha aberto: ele pergunta o que você ouviu na última natação, marca como ouvido e copia esta lista em ordem. Se a lista estiver vazia, enche sozinho com ${LS.get("natMin", 60)} min do Seu dia.</div>`;
+    <div class="hint">Plugue o OpenSwim Pro no Mac (modo MP3) com o app Fila Ilha aberto: ele pergunta o que você ouviu (na natação ou na corrida), marca como ouvido, pergunta quanto tempo levar, minuto a minuto, e copia esta lista em ordem.</div>`;
 }
-async function natFill(min, quiet = false) {
+// extra = minutos da Corrida que também vão pro fone (o Mac manda): contam no total, mas só a Natação é ajustada
+async function natFill(min, quiet = false, extra = 0) {
   if (!quiet) api("/lists/natacao", { op: "target", minutes: min }).catch(() => {});
   LS.set("natMin", min);
   const l = state.lists.find((x) => x.slug === "natacao"); if (!l) return 0;
   const have = new Set((l.fila_list_items || []).map((i) => i.episode_id));
   const byId = Object.fromEntries(state.episodes.map((e) => [e.id, e]));
   const cur = [...have].reduce((s, id) => s + (byId[id] && byId[id].status !== "done" ? byId[id].duration_sec || 0 : 0), 0);
-  const left = min - Math.round(cur / 60);
+  const left = min - Math.round(cur / 60) - extra;
   // passou do tempo escolhido: tira do fim da lista até caber (fica pelo menos 1)
   if (left < -10) {
     const ord = (l.fila_list_items || []).slice().sort((a, b) => a.position - b.position).map((i) => i.episode_id).filter((id) => byId[id]?.status !== "done");
     let tot = cur, out = 0;
-    for (let i = ord.length - 1; i > 0 && tot / 60 > min + 5; i--) { tot -= byId[ord[i]]?.duration_sec || 0; try { await api(`/lists/natacao`, { episode_id: ord[i], op: "remove" }); out++; } catch (_) {} }
+    for (let i = ord.length - 1; i > 0 && tot / 60 + extra > min + 5; i--) { tot -= byId[ord[i]]?.duration_sec || 0; try { await api(`/lists/natacao`, { episode_id: ord[i], op: "remove" }); out++; } catch (_) {} }
     state.lists = await api("/lists");
     // sobrou espaço depois de tirar? completa com episódios mais curtos
-    const add = min - Math.round(tot / 60) >= 10 ? await natFill(min, true) : 0;
+    const add = min - Math.round(tot / 60) - extra >= 5 ? await natFill(min, true, extra) : 0;
     render();
     toast(`Natação ajustada: ${out} fora${add > 0 ? `, ${add} dentro` : ""}. Plugue o fone de novo pra atualizar`);
     return add - out;
   }
-  if (left < 10) { if (!quiet) toast("A lista já tem esse tempo"); return 0; }
+  if (left < 5) { if (!quiet) toast("A lista já tem esse tempo"); return 0; }
   const pool = state.episodes.filter((e) => (e.status === "queue" || e.status === "listening") && !have.has(e.id) && e.platform !== "youtube");
   let n = 0;
   for (const e of dayPlan(pool, left).eps) { try { await api(`/lists/natacao`, { episode_id: e.id, op: "add" }); n++; } catch (_) { /* sem áudio: pula */ } }
