@@ -83,6 +83,8 @@ main{padding:6px 16px calc(120px + env(safe-area-inset-bottom));max-width:980px;
 .grid{display:grid;grid-template-columns:1fr;gap:12px}
 @media (min-width:720px){.grid{grid-template-columns:1fr 1fr}}
 .section-title{font-size:20px;font-weight:700;margin:22px 4px 10px}
+.natmin{display:flex;align-items:center;justify-content:center;gap:18px;margin:4px 0 2px}.natmin b{font-size:28px;font-variant-numeric:tabular-nums;min-width:110px;text-align:center}
+.nat-r{width:100%;accent-color:var(--accent);margin:6px 0 10px;touch-action:pan-x}
 .section-title svg{width:18px;height:18px;vertical-align:-2px;margin-right:6px;color:var(--accent,#f60)}
 
 /* ---------- Floating tab bar ---------- */
@@ -1795,7 +1797,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-17 · 69</div>
+    <div class="hint">Versão 2026-12-18 · 70</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -1982,13 +1984,23 @@ function openListSheet(slug) {
 // ---------- Natação (fone OpenSwim Pro, modo MP3) ----------
 // A lista "Natação" vai pro fone quando ele é plugado no Mac (o app Fila Ilha copia os MP3 em ordem).
 function natPanel(total) {
-  const opts = [[45, "45 min"], [60, "1h"], [90, "1h30"], [120, "2h"], [180, "3h"]];
+  const m = Math.max(5, Math.min(300, LS.get("natMin", 60)));
   return `<div class="fs-l" style="margin-top:10px">Deixar a Natação com</div>
-    <div class="wrap">${opts.map(([m, l]) => `<button class="chip small ${LS.get("natMin", 60) === m ? "on" : ""}" data-act="nat-fill" data-min="${m}">${l}</button>`).join("")}
+    <div class="natmin"><button class="chip small" data-act="nat-step" data-d="-1" aria-label="Menos 1 minuto">−1</button>
+      <b id="nat-v">${fmtMin(m)}</b><button class="chip small" data-act="nat-step" data-d="1" aria-label="Mais 1 minuto">+1</button></div>
+    <input type="range" id="nat-r" class="nat-r" min="5" max="300" step="1" value="${m}" aria-label="Tempo da Natação em minutos">
+    <div class="wrap"><button class="btn small" id="nat-go" data-act="nat-fill" data-min="${m}">Deixar com ${fmtMin(m)}</button>
       ${total ? `<button class="chip small" data-act="nat-clear">Limpar</button>` : ""}</div>
     <div class="hint">Plugue o OpenSwim Pro no Mac (modo MP3) com o app Fila Ilha aberto: ele pergunta o que você ouviu (na natação ou na corrida), marca como ouvido, pergunta quanto tempo levar, minuto a minuto, e copia esta lista em ordem.</div>`;
 }
-// extra = minutos da Corrida que também vão pro fone (o Mac manda): contam no total, mas só a Natação é ajustada
+const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m} min`);
+function natSet(m) {
+  m = Math.max(5, Math.min(300, m));
+  const r = $("#nat-r"), v = $("#nat-v"), g = $("#nat-go");
+  if (r) r.value = m; if (v) v.textContent = fmtMin(m);
+  if (g) { g.dataset.min = m; g.textContent = `Deixar com ${fmtMin(m)}`; }
+}
+document.addEventListener("input", (ev) => { if (ev.target.id === "nat-r") natSet(Number(ev.target.value)); });
 async function natFill(min, quiet = false, extra = 0) {
   if (!quiet) api("/lists/natacao", { op: "target", minutes: min }).catch(() => {});
   LS.set("natMin", min);
@@ -2650,6 +2662,7 @@ async function act(el) {
     if (a === "pl-next") return ilhaNext();
     if (a === "ilha-start") return ilhaStart();
     if (a === "ilha-pick") return ilhaPick(id, el.dataset.sec);
+    if (a === "nat-step") { natSet(Number($("#nat-r")?.value || 60) + Number(el.dataset.d)); haptic(); return; }
     if (a === "nat-fill") { el.disabled = true; toast("Montando a Natação…"); return natFill(Number(el.dataset.min)); }
     if (a === "nat-clear") return holdConfirm("Tirar todos os episódios da Natação? Os arquivos no fone saem na próxima vez que você plugar.", "Segure pra limpar", async () => {
       try { await api("/lists/natacao", { op: "clear" }); state.lists = await api("/lists"); render(); } catch (e) { toast(e.message); }
