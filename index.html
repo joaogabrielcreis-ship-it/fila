@@ -83,6 +83,7 @@ main{padding:6px 16px calc(120px + env(safe-area-inset-bottom));max-width:980px;
 .grid{display:grid;grid-template-columns:1fr;gap:12px}
 @media (min-width:720px){.grid{grid-template-columns:1fr 1fr}}
 .section-title{font-size:20px;font-weight:700;margin:22px 4px 10px}
+.pill.prio-p{background:var(--accent);color:var(--on-accent);font-weight:600}.pill.prio-p svg{width:11px;height:11px;vertical-align:-1px;margin-right:2px}.chip svg.i{width:13px;height:13px;vertical-align:-2px;margin-right:3px}.pill.prio-low{opacity:.7}
 .natmin{display:flex;align-items:center;justify-content:center;gap:18px;margin:4px 0 2px}.natmin b{font-size:28px;font-variant-numeric:tabular-nums;min-width:110px;text-align:center}
 .nat-r{width:100%;accent-color:var(--accent);margin:6px 0 10px;touch-action:pan-x}
 .section-title svg{width:18px;height:18px;vertical-align:-2px;margin-right:6px;color:var(--accent,#f60)}
@@ -743,7 +744,7 @@ function applyFilters(list, opt = {}) {
     // sem duração conhecida vai pro fim nas duas ordens (antes contava como 0 e aparecia primeiro em "Mais curtos")
     dur_asc: (a, b) => (a.duration_sec || Infinity) - (b.duration_sec || Infinity) || 0,
     dur_desc: (a, b) => (b.duration_sec || -1) - (a.duration_sec || -1),
-    aff_desc: (a, b) => intensity(b).v - intensity(a).v || prio(b).score - prio(a).score,
+    aff_desc: (a, b) => (b.priority || 0) - (a.priority || 0) || intensity(b).v - intensity(a).v || prio(b).score - prio(a).score,
     expiring: (a, b) => (a.expires_at ? new Date(a.expires_at) : Infinity) - (b.expires_at ? new Date(b.expires_at) : Infinity),
   }[f.sort];
   return out.sort(by);
@@ -847,7 +848,7 @@ function cardInner(e, mode) {
       <img class="art" src="${esc(e.artwork || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <div class="dense-t" data-act="toggle" data-id="${e.id}">
         <div class="title">${esc(e.title)}</div>
-        <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${mode === "inbox" || mode === "queue" ? `<span>· ${ago(e.pub_date).toLowerCase()}</span>` : ""}${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>${rateBadge(e)}` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}</div>
+        <div class="meta"><span class="show-s">${esc(e.show_title || "")}</span><span>· ${fmtDur(e.duration_sec)}</span>${mode === "inbox" || mode === "queue" ? `<span>· ${ago(e.pub_date).toLowerCase()}</span>` : ""}${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}${mode === "queue" && v.cls !== "ever" ? `<span class="dot-v ${v.cls}" title="${v.label}"></span>` : ""}${isYT ? `<span class="pill yt mini-p">YT</span>` : ""}${prioBadge(e, mode)}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>${rateBadge(e)}` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}</div>
       </div>
       ${mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="round small swim-b ${swimSet().has(e.id) ? "on" : ""}" data-act="list" data-slug="natacao" data-id="${e.id}" aria-label="${swimSet().has(e.id) ? "Tirar do fone" : "Mandar pro fone"}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊</button>` : ""}
       ${quick ? `<button class="round small ${mode === "queue" ? "accent" : "glass"}" data-act="${quick[0]}" data-id="${e.id}" aria-label="${quick[2]}">${quick[1]}</button>` : ""}
@@ -865,7 +866,7 @@ function cardInner(e, mode) {
           <span>${ago(e.pub_date)}</span><span>·</span><span>${fmtDur(e.duration_sec)}</span>${progress(e) ? `<span class="prog">${progress(e)}</span>` : ""}
         </div>
         <div class="meta" style="margin-top:6px">
-          ${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>${rateBadge(e)}` : mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="pill ${swimSet().has(e.id) ? "swim-p" : "swim-add"}" data-act="list" data-slug="natacao" data-id="${e.id}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊 ${swimSet().has(e.id) ? "No fone" : "Pro fone"}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}
+          ${prioBadge(e, mode)}${mode === "done" ? `<button class="pill via" data-act="via" data-id="${e.id}" title="Onde você ouviu (toque pra mudar)">${VIA[e.heard_via || "normal"].join(" ")}</button>${rateBadge(e)}` : mode === "queue" && !isYT && (e.audio_url || e.platform === "apple") ? `<button class="pill ${swimSet().has(e.id) ? "swim-p" : "swim-add"}" data-act="list" data-slug="natacao" data-id="${e.id}" title="${swimSet().has(e.id) ? "Tirar do fone de natação" : "Mandar pro fone de natação"}">🏊 ${swimSet().has(e.id) ? "No fone" : "Pro fone"}</button>` : swimSet().has(e.id) ? `<span class="pill swim-p">🏊 No fone</span>` : ""}
           ${isYT ? jp("platform", "youtube", "YouTube", "pill yt") : ""}
           ${e.auto_reason ? `<span class="pill auto" title="${esc(e.auto_reason)}">Automático</span>` : ""}
           ${e.theme ? jp("theme", e.theme, esc(e.theme)) : `<span class="pill">Sem tema</span>`}
@@ -1372,6 +1373,9 @@ function prio(e) {
     if (lead.id === e.id) { s += 0.12; why.push(`${g.eps.length} episódios sobre ${g.label}: comece por este`); }
     else { s -= 0.15; why.push(g.story ? `Mesma história em ${g.eps.length} programas: ${g.label}` : `Mesmo assunto: ${g.label}`); }
   }
+  // prioridade manual vence o resto: alta sempre no topo, baixa sempre no fim
+  if (e.priority === 1) { s += 3; why.unshift("Você marcou como prioridade"); }
+  else if (e.priority === -1) { s -= 3; why.unshift("Você deixou pra depois"); }
   const out = { score: s, why };
   _prio.set(e.id, out);
   return out;
@@ -1797,7 +1801,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-18 · 70</div>
+    <div class="hint">Versão 2026-12-19 · 71</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -2273,6 +2277,17 @@ function epMode(e) { return e.status === "inbox" ? "inbox" : e.status === "done"
 // Nota (1–5) e anotação do que você ouviu: opcionais. Aparecem no card de Ouvidos e pesam na intensidade.
 const rateBadge = (e) => (e.rating ? `<span class="pill rate-p" title="Sua nota">★ ${e.rating}</span>` : "") + (e.note ? `<span class="pill" title="${esc(e.note.slice(0, 120))}">📝</span>` : "");
 const RATE_TXT = ["", "Não gostei", "Fraco", "Ok", "Bom", "Excelente"];
+// Prioridade manual (opcional): alta fica no topo do Recomendado/Seu dia e não vence; baixa vai pro fim
+const PRIO = [[1, "Alta"], [0, "Normal"], [-1, "Baixa"]];
+function prioBadge(e, mode) {
+  if (!["queue", "inbox"].includes(mode) || !e.priority) return "";
+  return e.priority === 1 ? `<span class="pill prio-p" title="Prioridade alta">${I.up}Prioridade</span>` : `<span class="pill prio-low" title="Prioridade baixa">Depois</span>`;
+}
+function prioHtml(e) {
+  const cur = e.priority || 0;
+  return `<div class="es-sec" style="margin-bottom:14px"><div class="es-lbl">Prioridade</div><div class="wrap">${PRIO.map(([v, l]) => `<button class="chip ${cur === v ? "on" : ""}" data-act="prio" data-v="${v}" data-id="${e.id}">${v === 1 ? I.up : ""}${l}</button>`).join("")}</div>
+    <div class="hint" style="margin-top:6px">${cur === 1 ? "No topo da Fila e do Seu dia, e não vence." : cur === -1 ? "Vai pro fim da Fila e quase não entra no Seu dia." : "A Fila decide a ordem sozinha. Marque Alta ou Baixa só quando quiser mandar."}</div></div>`;
+}
 function rateHtml(e) {
   return `<div class="es-sec"><div class="es-lbl">Sua nota <span style="text-transform:none;letter-spacing:0;font-weight:500">· opcional</span></div>
     <div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button class="${(e.rating || 0) >= n ? "on" : ""}" data-act="rate" data-r="${n}" data-id="${e.id}" aria-label="${n} estrela${n > 1 ? "s" : ""}">★</button>`).join("")}<small>${e.rating ? `${RATE_TXT[e.rating]} · toque de novo pra tirar` : "Quanto esse foi a sua cara?"}</small></div></div>
@@ -2347,6 +2362,7 @@ function epSheet(e) {
     </div>
     ${["inbox", "queue"].includes(mode) ? (() => { const iw = intenWhy(e); return `<div class="es-int"><span>Intensidade ${iw.label.toLowerCase()}</span>${intenBar(e)}</div>${iw.why ? `<div class="hint" style="margin:-6px 0 12px">${esc(iw.why)}</div>` : ""}`; })() : ""}
     ${mode === "queue" && prio(e).why.length ? `<div class="why" style="margin-bottom:10px">${esc(prio(e).why.join(" · "))}</div>` : ""}
+    ${["queue", "inbox"].includes(mode) ? prioHtml(e) : ""}
     <div class="desc">${e.description === undefined ? "Carregando…" : esc(e.description || "Sem descrição.")}</div>
     ${mode === "done" ? rateHtml(e) : ""}
     <div class="es-sec"><div class="es-lbl">Transcrição</div><div class="tr-box" id="tr-box">${trHtml(e)}</div></div>
@@ -2447,7 +2463,7 @@ function openActions(id) {
     ? state.lists.map((l) => { const on = inList(l.slug, e.id); return `<button class="act-i" data-act="list" data-slug="${l.slug}" data-id="${e.id}">${on ? I.check : I.plus}<span>${on ? "Tirar de" : "Mandar pra"} ${esc(l.title.replace(/^.*?Fila · /, ""))}</span></button>`; }).join("") : "";
   const sep = `<div class="as-sep"></div>`;
   const rows = {
-    queue: [it("done", I.check, "Ouvi"), ln, ytLink(e), play, recentListening(e) ? it("no-resume", I.x, "Não continuar (tirar das listas)") : "", sep, lists, sep, it("drop", I.x, "Desisti (fica no histórico)", "warn"), sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
+    queue: [it("done", I.check, "Ouvi"), e.priority === 1 ? it("prio", I.x, "Tirar a prioridade") : it("prio-hi", I.up, "Prioridade alta (topo)"), ln, ytLink(e), play, recentListening(e) ? it("no-resume", I.x, "Não continuar (tirar das listas)") : "", sep, lists, sep, it("drop", I.x, "Desisti (fica no histórico)", "warn"), sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
     inbox: [it("keep", I.check, "Manter na Fila"), ln, ytLink(e), play, sep, lists, sep, it("ep-open", I.list, "Ver detalhes"), it("archive", I.archive, "Arquivar", "warn"), it("dismiss", I.x, "Descartar", "warn")],
     done: [e.notion_page_id ? `<a class="act-i" href="https://www.notion.so/${e.notion_page_id.replace(/-/g, "")}" target="_blank" rel="noopener">${I.ext}<span>Abrir no Notion</span></a>` : it("notion", I.ext, "Enviar pro Notion"), ln, it("ep-open", I.list, "Ver detalhes")],
     archive: [it("restore", I.restore, "Restaurar"), it("done", I.check, "Ouvi"), ln, it("ep-open", I.list, "Ver detalhes")],
@@ -2633,6 +2649,15 @@ async function act(el) {
         else await navigator.clipboard.write([new ClipboardItem({ "text/plain": trText(id).then((t) => new Blob([t], { type: "text/plain" })) })]);
         haptic(); return toast("Transcrição copiada");
       } catch (err) { return toast("Não consegui copiar: " + err.message); }
+    }
+    if (a === "prio" || a === "prio-hi") {
+      const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
+      const before = e.priority || null, v = a === "prio-hi" ? 1 : Number(el.dataset.v ?? 0), to = v || null;
+      if (to === before) return;
+      e.priority = to; patchLocal(id, { priority: to }); _prio.clear(); haptic(); render();
+      toast(to === 1 ? "Prioridade alta: vai pro topo" : to === -1 ? "Prioridade baixa: vai pro fim" : "Prioridade normal");
+      try { await api(`/episodes/${id}`, { priority: to }); } catch (err) { e.priority = before; patchLocal(id, { priority: before }); _prio.clear(); render(); throw err; }
+      return;
     }
     if (a === "rate") {
       const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
