@@ -391,7 +391,11 @@ button.stat{font:inherit;color:inherit;text-align:left;border:.5px solid var(--g
 .es-sec{margin-top:16px}
 .stars{display:flex;gap:4px;align-items:center}
 .stars button{width:44px;height:44px;border:0;background:none;padding:0;font-size:30px;line-height:1;cursor:pointer;color:var(--line);display:grid;place-items:center;transition:transform .14s cubic-bezier(.3,1.4,.5,1)}
-.stars button.on{color:#f5a524}.stars button:active{transform:scale(.85)}
+.toast .stars button,.unr .stars button{color:color-mix(in srgb,var(--ink) 30%,transparent)}.stars button.on,.unr .stars button.on{color:#f5a524}.stars button:active{transform:scale(.85)}
+.toast.rate{pointer-events:auto;text-align:center;padding:12px 14px 4px}.toast.rate:not(.show){pointer-events:none}.toast .stars{justify-content:center}
+.unr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.unr .t{flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:var(--ink);font:inherit;cursor:pointer}
+.unr b,.unr small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.unr small{color:var(--muted);font-size:13px}.unr .stars{gap:0;flex:none}.unr .stars button{width:34px;font-size:24px}
+@media (max-width:520px){.unr{display:block}.unr .t{display:block;width:100%}.unr .stars{margin-left:-7px}.unr .stars button{width:44px}}
 .stars small{margin-left:8px;color:var(--muted);font-size:13px}
 .note-in{width:100%;box-sizing:border-box;min-height:84px;resize:vertical;border:.5px solid var(--glass-edge);background:var(--fill);border-radius:14px;padding:10px 12px;font:inherit;font-size:15px;line-height:1.45;color:var(--ink);outline:none}
 .note-in:focus{border-color:var(--accent)}
@@ -638,7 +642,15 @@ const haptic = (() => { let lb; return (ms = 10) => {
     lb.click();
   } catch {}
 }; })();
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2800); }
+function toast(msg) { const t = $("#toast"); t.classList.remove("rate"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2800); }
+
+// Acabou de ouvir: a nota aparece no próprio aviso. Some sozinho se você não quiser dar.
+function rateToast(id, msg) {
+  const e = state.episodes.find((x) => x.id === id); if (!e || e.rating) return toast(msg);
+  const t = $("#toast"); t.classList.add("rate", "show");
+  t.innerHTML = `<div>${esc(msg)}</div>${starsHtml(e)}`;
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 7000);
+}
 
 // Abre na hora com o que foi carregado da última vez (cópia local), e atualiza por trás.
 // Se o servidor falhar (ex.: reiniciando), tenta de novo sozinho e nunca troca seus dados por uma tela vazia.
@@ -704,8 +716,11 @@ function fmtLong(sec) {
   return `${m} min`;
 }
 const fmtHours = (m) => (m >= 2880 ? `${(m / 1440).toFixed(m >= 14400 ? 0 : 1).replace(".", ",")}<small>${m >= 1440 * 1.95 ? " dias" : " dia"}</small>` : m >= 60 ? `${(m / 60).toFixed(m >= 600 ? 0 : 1).replace(".", ",")}<small>h</small>` : `${m}<small>min</small>`);
+// o que está numa lista montada por você, ou com prioridade alta, não vence (o servidor segue a mesma regra)
+const HAND_LISTS = ["natacao", "corrida", "longao", "pedal"];
+const isHeld = (e) => e.priority === 1 || (state.lists || []).some((l) => HAND_LISTS.includes(l.slug) && (l.fila_list_items || []).some((i) => i.episode_id === e.id));
 function validity(e) {
-  if (e.kind === "evergreen" || !e.expires_at) return { cls: "ever", label: "Não vence" };
+  if (e.kind === "evergreen" || !e.expires_at || isHeld(e)) return { cls: "ever", label: "Não vence" };
   const left = (new Date(e.expires_at) - Date.now()) / DAY;
   if (left < 0) return { cls: "old", label: `Vencido` };
   if (left < (e.kind === "news" ? 1 : 5)) return { cls: "soon", label: `Vence em ${Math.max(1, Math.round(left))}d` };
@@ -1801,7 +1816,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-19 · 71</div>
+    <div class="hint">Versão 2026-12-22 · 72</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -1885,6 +1900,7 @@ function viewDone() {
   if (!data.count && (rd || state.rng?.err))
     return html + (total ? empty(I.done, "Nada nesse período", "Escolha outro período acima.") : empty(I.done, "Nada ouvido ainda", "Toque em “Ouvi” num episódio da Fila. Ele vem pra cá e vira uma página na sua base 📻 Podcasts do Notion, com tema, duração e datas.",
       `<button class="btn primary" data-go="queue">Ir pra Fila</button>`));
+  html += unratedHtml();
   const via = rd?.via;
   if (via && Object.keys(via).length) {
     const tot = Object.values(via).reduce((a, v) => a + v.sec, 0) || 1;
@@ -1988,18 +2004,18 @@ function openListSheet(slug) {
 // ---------- Natação (fone OpenSwim Pro, modo MP3) ----------
 // A lista "Natação" vai pro fone quando ele é plugado no Mac (o app Fila Ilha copia os MP3 em ordem).
 function natPanel(total) {
-  const m = Math.max(5, Math.min(300, LS.get("natMin", 60)));
+  const m = Math.max(10, Math.min(300, LS.get("natMin", 60)));
   return `<div class="fs-l" style="margin-top:10px">Deixar a Natação com</div>
     <div class="natmin"><button class="chip small" data-act="nat-step" data-d="-1" aria-label="Menos 1 minuto">−1</button>
       <b id="nat-v">${fmtMin(m)}</b><button class="chip small" data-act="nat-step" data-d="1" aria-label="Mais 1 minuto">+1</button></div>
-    <input type="range" id="nat-r" class="nat-r" min="5" max="300" step="1" value="${m}" aria-label="Tempo da Natação em minutos">
+    <input type="range" id="nat-r" class="nat-r" min="10" max="300" step="1" value="${m}" aria-label="Tempo da Natação em minutos">
     <div class="wrap"><button class="btn small" id="nat-go" data-act="nat-fill" data-min="${m}">Deixar com ${fmtMin(m)}</button>
       ${total ? `<button class="chip small" data-act="nat-clear">Limpar</button>` : ""}</div>
     <div class="hint">Plugue o OpenSwim Pro no Mac (modo MP3) com o app Fila Ilha aberto: ele pergunta o que você ouviu (na natação ou na corrida), marca como ouvido, pergunta quanto tempo levar, minuto a minuto, e copia esta lista em ordem.</div>`;
 }
 const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m} min`);
 function natSet(m) {
-  m = Math.max(5, Math.min(300, m));
+  m = Math.max(10, Math.min(300, m));
   const r = $("#nat-r"), v = $("#nat-v"), g = $("#nat-go");
   if (r) r.value = m; if (v) v.textContent = fmtMin(m);
   if (g) { g.dataset.min = m; g.textContent = `Deixar com ${fmtMin(m)}`; }
@@ -2187,6 +2203,7 @@ function viewSettings() {
   <div style="grid-column:1/-1">${suggestions(20, "Sugestões: o que você mais ouviu")}</div>
   <div class="panel">
     <h3>Integrações</h3>
+    ${c.ai_error ? `<div class="li"><div class="t"><div class="a">Classificação por IA parada</div><div class="b">A chave da Anthropic foi recusada (erro ${esc(String(c.ai_error.status))}). Tema e validade estão saindo do modelo local, que erra mais. Troque ANTHROPIC_API_KEY nos segredos do Supabase.</div></div></div>` : ""}
     <div class="li"><div class="t"><div class="a">Notion · 📻 Podcasts</div><div class="b">${!c.notion ? "Falta o NOTION_TOKEN no Supabase" : c.notion_synced_at ? "Sincroniza nos dois sentidos · " + ago(c.notion_synced_at).toLowerCase() : c.notion_importing ? "Importação pela metade" : "Conectado · histórico ainda não importado"}</div></div><span class="pill ${c.notion ? "fresh" : "old"}">${c.notion ? "Conectado" : "Desligado"}</span></div>
     <div class="li"><div class="t"><div class="a">Apple Podcasts (via Mac)</div><div class="b">${c.apple_synced_at ? "Ouvidos, andamento, Salvos e programas seguidos · " + ago(c.apple_synced_at).toLowerCase() : "Ainda não sincronizado"}</div></div><span class="pill ${c.apple_synced_at ? "fresh" : "soon"}">${c.apple_synced_at ? "Ligado" : "Desligado"}</span></div>
     <div class="li"><div class="t"><div class="a">IA pra tema e Shelves</div><div class="b">${c.ai ? "Classifica cada episódio" : "Hoje usa o gênero da Apple"}</div></div><span class="pill ${c.ai ? "fresh" : "soon"}">${c.ai ? "Ligada" : "Básico"}</span></div>
@@ -2288,9 +2305,19 @@ function prioHtml(e) {
   return `<div class="es-sec" style="margin-bottom:14px"><div class="es-lbl">Prioridade</div><div class="wrap">${PRIO.map(([v, l]) => `<button class="chip ${cur === v ? "on" : ""}" data-act="prio" data-v="${v}" data-id="${e.id}">${v === 1 ? I.up : ""}${l}</button>`).join("")}</div>
     <div class="hint" style="margin-top:6px">${cur === 1 ? "No topo da Fila e do Seu dia, e não vence." : cur === -1 ? "Vai pro fim da Fila e quase não entra no Seu dia." : "A Fila decide a ordem sozinha. Marque Alta ou Baixa só quando quiser mandar."}</div></div>`;
 }
+const starsHtml = (e, extra = "") => `<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button class="${(e.rating || 0) >= n ? "on" : ""}" data-act="rate" data-r="${n}" data-id="${e.id}" aria-label="${n} estrela${n > 1 ? "s" : ""}">★</button>`).join("")}${extra}</div>`;
+// Ouvidos: os últimos sem nota (inclui o que veio do fone e do Watch), pra avaliar sem abrir um por um
+function unratedHtml() {
+  const skip = new Set(LS.get("rateSkip", []));
+  const l = state.episodes.filter((e) => e.status === "done" && !e.rating && !skip.has(e.id) && e.done_at && Date.now() - new Date(e.done_at) < 14 * DAY).sort((a, b) => new Date(b.done_at) - new Date(a.done_at));
+  if (!l.length) return "";
+  return `<div class="section-title">Dar nota <span class="n">${l.length}</span></div><div class="panel">${l.slice(0, 3).map((e) =>
+    `<div class="unr"><button class="t" data-act="ep-open" data-id="${e.id}"><b>${esc(e.title)}</b><small>${esc(e.show_title || "")} · ${ago(e.done_at).toLowerCase()}</small></button>${starsHtml(e)}</div>`).join("")}
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:4px"><small class="hint" style="margin:0">Opcional. Sua nota vai pro Notion e melhora o que a Fila sugere.</small><button class="btn small quiet" data-act="rate-skip">Pular ${l.length > 1 ? "estes" : "este"}</button></div></div>`;
+}
 function rateHtml(e) {
   return `<div class="es-sec"><div class="es-lbl">Sua nota <span style="text-transform:none;letter-spacing:0;font-weight:500">· opcional</span></div>
-    <div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button class="${(e.rating || 0) >= n ? "on" : ""}" data-act="rate" data-r="${n}" data-id="${e.id}" aria-label="${n} estrela${n > 1 ? "s" : ""}">★</button>`).join("")}<small>${e.rating ? `${RATE_TXT[e.rating]} · toque de novo pra tirar` : "Quanto esse foi a sua cara?"}</small></div></div>
+    ${starsHtml(e, `<small>${e.rating ? `${RATE_TXT[e.rating]} · toque de novo pra tirar` : "Quanto esse foi a sua cara?"}</small>`)}</div>
   ${researchHtml(e)}
   <div class="es-sec"><div class="es-lbl">Anotações</div><textarea class="note-in" id="ep-note" data-id="${e.id}" placeholder="O que ficou desse episódio? Ideias, citações, por que gostou ou não…" maxlength="5000">${esc(e.note || "")}</textarea><div class="note-st" id="note-st"></div></div>`;
 }
@@ -2586,6 +2613,8 @@ function holdConfirm(msg, label, onYes) {
 }
 // episódio que está no fone: pede pra segurar antes de ouvir aqui
 function swimAsk(id, go) { if (!swimSet().has(id)) return go(); holdConfirm("Esse episódio está no fone de natação. Ouvir aqui mesmo assim?", "Segure pra ouvir aqui", go); }
+// o servidor não confirmou: o episódio volta pra onde estava (antes sumia da tela como se tivesse salvo)
+function undoLocal(id) { const e = state.episodes.find((x) => x.id === id), was = e && { status: e.status, done_at: e.done_at }; return (err) => { if (was) { patchLocal(id, was); _prio.clear(); render(); } throw err; }; }
 function patchLocal(id, patch) { const e = state.episodes.find((x) => x.id === id); if (e) Object.assign(e, patch); }
 // Botão que vira barra: se a ação demora, o fundo do botão enche como progresso e completa no fim
 function busy(el, pr) {
@@ -2650,6 +2679,10 @@ async function act(el) {
         haptic(); return toast("Transcrição copiada");
       } catch (err) { return toast("Não consegui copiar: " + err.message); }
     }
+    if (a === "rate-skip") {
+      const ids = [...document.querySelectorAll(".unr [data-act=ep-open]")].map((x) => x.dataset.id);
+      LS.set("rateSkip", [...new Set([...LS.get("rateSkip", []), ...ids])].slice(-300)); return render();
+    }
     if (a === "prio" || a === "prio-hi") {
       const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
       const before = e.priority || null, v = a === "prio-hi" ? 1 : Number(el.dataset.v ?? 0), to = v || null;
@@ -2665,7 +2698,7 @@ async function act(el) {
       e.rating = to; patchLocal(id, { rating: to });
       (state.rng?.data?.episodes || []).forEach((x) => x.id === id && (x.rating = to));
       const rl = state.stats?.ratings; if (rl) { const i = rl.findIndex((x) => x.id === id); if (i >= 0) rl.splice(i, 1); if (to) rl.push({ id, s: e.show_title, t: e.theme, sh: e.shelves || [], r: to }); _intKey = ""; }
-      haptic(); render();
+      haptic(); render(); if ($("#toast").classList.contains("rate")) toast("Nota salva");
       try { await api(`/episodes/${id}`, { rating: to }); } catch (err) { e.rating = before; patchLocal(id, { rating: before }); render(); throw err; }
       state.rng = null; return;
     }
@@ -2805,8 +2838,8 @@ async function act(el) {
       await api("/refresh", {}).catch(() => {});
       return load();
     }
-    if (a === "keep") { patchLocal(id, { status: "queue" }); render(); pulse('#tabs [data-tab="queue"]'); await api(`/episodes/${id}`, { status: "queue" }); return toast("Na Fila"); }
-    if (a === "dismiss") { patchLocal(id, { status: "dismissed" }); render(); await api(`/episodes/${id}`, { status: "dismissed" }); return toast("Descartado"); }
+    if (a === "keep") { const back = undoLocal(id); patchLocal(id, { status: "queue" }); render(); pulse('#tabs [data-tab="queue"]'); const r = await api(`/episodes/${id}`, { status: "queue" }).catch(back); if (r?.episode) patchLocal(id, { expires_at: r.episode.expires_at }); return toast("Na Fila"); }
+    if (a === "dismiss") { const back = undoLocal(id); patchLocal(id, { status: "dismissed" }); render(); await api(`/episodes/${id}`, { status: "dismissed" }).catch(back); return toast("Descartado"); }
     if (a.startsWith("tri-auto")) return triAuto(a, el);
     if (a === "dismiss-old") {
       const old = state.episodes.filter((e) => e.status === "inbox" && validity(e).cls === "old");
@@ -2815,12 +2848,13 @@ async function act(el) {
       return toast(`${old.length} vencidos descartados`);
     }
     if (a === "done") {
+      const back = undoLocal(id);
       patchLocal(id, { status: "done", done_at: new Date().toISOString() }); render(); pulse('#tabs [data-tab="done"]');
-      const r = await api(`/episodes/${id}`, { status: "done" });
+      const r = await api(`/episodes/${id}`, { status: "done" }).catch(back);
       patchLocal(id, r.episode); if (r.notion?.page_id) patchLocal(id, { notion_page_id: r.notion.page_id });
       state.lists.forEach((l) => (l.fila_list_items = (l.fila_list_items || []).filter((i) => i.episode_id !== id)));
       render();
-      return toast(r.notion?.page_id ? "Ouvido · salvo no Notion" : "Ouvido · Notion pendente");
+      return rateToast(id, r.notion?.page_id ? "Ouvido · salvo no Notion" : "Ouvido · Notion pendente");
     }
     if (a === "notion") { const r = await api("/notion/retry", {}); toast(r.out.some((o) => o.page) ? "Enviado pro Notion" : (r.out[0]?.error || "Nada pendente")); return load(); }
     if (a === "list" || a === "move") {
