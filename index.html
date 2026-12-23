@@ -571,6 +571,7 @@ const hashT = new URLSearchParams(location.hash.slice(1)).get("t");
 // mantém o #t= na URL: assim "Adicionar à Tela de Início" já leva o token pro app instalado
 if (hashT) LS.set("token", hashT);
 const ILHA = new URLSearchParams(location.search).has("ilha");
+const VERSION = "2026-12-23 · 73"; // aparece no fim de Ajustes e na tela de conectar
 const IS_MAC = /Mac/.test(navigator.platform) && !("ontouchend" in document);
 if (ILHA) document.documentElement.classList.add("ilha");
 
@@ -1816,7 +1817,7 @@ function viewConnect() {
   return `<div class="panel">
     <h3>Conectar este app</h3>
     <div class="hint">O app instalado na Tela de Início não enxerga o que o Safari guardou. Cole o token de acesso uma vez e pronto. Pra pegar: no iPhone ou no Mac, abra Ajustes e toque em “Copiar token pra outro aparelho”.</div>
-    <div class="hint">Versão 2026-12-22 · 72</div>
+    <div class="hint">Versão ${VERSION}</div>
     <div class="row"><input type="password" id="token" placeholder="Token de acesso" autocomplete="off"></div>
     <div class="row"><button class="btn" data-act="paste-token">Colar</button><div style="flex:1"></div><button class="btn primary" data-act="save-token">Conectar</button></div>
   </div>`;
@@ -2217,6 +2218,7 @@ function viewSettings() {
     ${LS.get("token", "") ? `<div class="row"><button class="btn" data-act="copy-token">Copiar token pra outro aparelho</button></div><div class="hint">Copie aqui e toque em Colar no outro aparelho (iPhone, iPad e Mac dividem a área de transferência).</div>` : ""}
     ${/Mac/.test(navigator.platform) && !("ontouchend" in document) && LS.get("token", "") ? `<div class="row"><a class="btn" href="filailha://connect#t=${encodeURIComponent(LS.get("token", ""))}">Conectar a ilha do Mac</a></div><div class="hint">Abre o app Fila Ilha já conectado (o mini player que flutua sobre os outros apps).</div>` : ""}
   </div>
+  <div class="hint" id="app-version" style="grid-column:1/-1;text-align:center">Versão ${VERSION}</div>
   </div>`;
 }
 
