@@ -526,6 +526,7 @@ button.pill::before{content:"";position:absolute;inset:-12px -4px;border-radius:
 .via-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:8px 0}
 .via-row+.via-row{border-top:.5px solid var(--line)}
 .via-row .e{font-size:24px;grid-row:span 2}
+.via-row .track{grid-column:2/4;height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin:4px 0 2px}.via-row .fill{height:100%;border-radius:4px;background:linear-gradient(90deg in oklch,#ff9a5a,var(--accent))}.via-row:has(.track) .e{grid-row:span 3;align-self:start}
 .via-row b{font-size:16px}.via-row .h{font-weight:600;text-align:right}
 .via-row small{color:var(--muted);font-size:13px;grid-column:2/4}
 </style>
@@ -577,7 +578,7 @@ const hashT = new URLSearchParams(location.hash.slice(1)).get("t");
 // mantém o #t= na URL: assim "Adicionar à Tela de Início" já leva o token pro app instalado
 if (hashT) LS.set("token", hashT);
 const ILHA = new URLSearchParams(location.search).has("ilha");
-const VERSION = "2026-12-27 · 74"; // aparece no fim de Ajustes e na tela de conectar
+const VERSION = "2026-12-28 · 75"; // aparece no fim de Ajustes e na tela de conectar
 const IS_MAC = /Mac/.test(navigator.platform) && !("ontouchend" in document);
 if (ILHA) document.documentElement.classList.add("ilha");
 
@@ -1922,11 +1923,14 @@ function viewDone() {
   html += unratedHtml();
   const via = rd?.via;
   if (via && Object.keys(via).length) {
-    const tot = Object.values(via).reduce((a, v) => a + v.sec, 0) || 1;
-    html += `<div class="section-title">Onde você ouviu</div><div class="panel">${["natacao", "corrida", "pedal", "normal"].filter((k) => via[k]).map((k) =>
-      `<div class="via-row"><span class="e">${VIA[k][0]}</span><b>${VIA[k][1]}</b><span class="h">${fmtLong(via[k].sec)} · ${Math.round(100 * via[k].sec / tot)}%</span>
-      <small>${via[k].n} ep${via[k].shows.length ? ` · ${via[k].shows.map(esc).join(", ")}` : ""}</small></div>`).join("")}
-      <div class="hint" style="margin-top:6px">Natação vem do fone (confirmado no Mac). Corrida e pedal são estimados pelas listas Corrida/Longão e Pedal. Toque na etiqueta de um episódio pra corrigir.</div></div>`;
+    // os três esportes aparecem sempre, com a % do tempo de treino; fora do treino fica numa linha à parte (senão engole os outros)
+    const SP = ["natacao", "corrida", "pedal"], v0 = { n: 0, sec: 0, shows: [] };
+    const tr = SP.reduce((a, s) => a + (via[s]?.sec || 0), 0), trN = SP.reduce((a, s) => a + (via[s]?.n || 0), 0), vn = via.normal;
+    html += `<div class="section-title">Ouvindo no treino${trN ? ` <span class="n" style="font-weight:500;color:var(--muted);font-size:15px">${fmtLong(tr)} · ${trN} ep</span>` : ""}</div><div class="panel">${SP.map((s) => { const v = via[s] || v0, p = tr ? Math.round(100 * v.sec / tr) : 0; return `<div class="via-row"><span class="e">${VIA[s][0]}</span><b>${VIA[s][1]}</b><span class="h">${v.n ? `${fmtLong(v.sec)} · ${p}%` : "—"}</span>
+      <div class="track"><div class="fill" style="width:${v.sec ? Math.max(4, p) : 0}%"></div></div>
+      <small>${v.n ? `${v.n} ep${v.shows.length ? ` · ${v.shows.map(esc).join(", ")}` : ""}` : "Nada nesse período"}</small></div>`; }).join("")}
+      ${vn ? `<div class="via-row"><span class="e">${VIA.normal[0]}</span><b>Fora do treino</b><span class="h">${fmtLong(vn.sec)}</span><small>${vn.n} ep${vn.shows.length ? ` · ${vn.shows.map(esc).join(", ")}` : ""}</small></div>` : ""}
+      <div class="hint" style="margin-top:6px">Natação, corrida e pedal vêm do que você confirma no Mac ao plugar o fone. No relógio, corrida e pedal são estimados pelas listas Corrida/Longão e Pedal. Toque na etiqueta de um episódio pra corrigir.</div></div>`;
   }
   const reps = rd?.repeats || [];
   if (reps.length) html += `<div class="section-title">Repetidos <span class="n" style="font-weight:500;color:var(--muted);font-size:15px">${reps.length}</span></div><div class="panel">${reps.slice(0, state.rngMore?.reps ? 30 : 5).map((x) => { if (!EPS.has(x.id)) EPS.set(x.id, { ...x, status: "done", done_at: x.last_at }); return `<div class="li" data-ep="${x.id}"><img src="${esc(x.artwork || "")}" alt="" onerror="this.style.visibility='hidden'"><div class="t"><div class="a">${esc(x.title)}</div><div class="b">${esc(x.show_title || "")} · última ${ago(x.last_at).toLowerCase()}</div></div><span class="pill rep-p">${x.listen_count}×</span></div>`; }).join("")}
@@ -2033,7 +2037,7 @@ function natPanel(total) {
     <input type="range" id="nat-r" class="nat-r" min="10" max="300" step="1" value="${m}" aria-label="Tempo da Natação em minutos">
     <div class="wrap"><button class="btn small" id="nat-go" data-act="nat-fill" data-min="${m}">Deixar com ${fmtMin(m)}</button>
       ${total ? `<button class="chip small" data-act="nat-clear">Limpar</button>` : ""}</div>
-    <div class="hint">Plugue o OpenSwim Pro no Mac (modo MP3) com o app Fila Ilha aberto: ele pergunta o que você ouviu (na natação ou na corrida), marca como ouvido, pergunta quanto tempo levar, minuto a minuto, e copia esta lista em ordem.</div>`;
+    <div class="hint">Plugue o OpenSwim Pro no Mac (modo MP3) com o app Fila Ilha aberto: ele pergunta o que você ouviu (na natação, na corrida ou no pedal), marca como ouvido, pergunta quanto tempo levar, minuto a minuto, e copia esta lista em ordem.</div>`;
 }
 const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m} min`);
 function natSet(m) {
