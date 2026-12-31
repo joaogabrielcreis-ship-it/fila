@@ -578,7 +578,7 @@ const hashT = new URLSearchParams(location.hash.slice(1)).get("t");
 // mantém o #t= na URL: assim "Adicionar à Tela de Início" já leva o token pro app instalado
 if (hashT) LS.set("token", hashT);
 const ILHA = new URLSearchParams(location.search).has("ilha");
-const VERSION = "2026-12-28 · 75"; // aparece no fim de Ajustes e na tela de conectar
+const VERSION = "2026-12-31 · 76"; // aparece no fim de Ajustes e na tela de conectar
 const IS_MAC = /Mac/.test(navigator.platform) && !("ontouchend" in document);
 if (ILHA) document.documentElement.classList.add("ilha");
 
@@ -2074,6 +2074,133 @@ async function natFill(min, quiet = false, extra = 0) {
   state.lists = await api("/lists"); render();
   if (!quiet) toast(n ? `${n} episódio${n > 1 ? "s" : ""} na Natação. Plugue o fone pra copiar` : "Nada coube nesse tempo");
   return n;
+}
+
+// ---------- Próxima carga do fone: quanto tempo, QUANTOS podcasts e que TIPO de seleção ----------
+// O app do Mac pergunta e chama foneTopics() → fonePlan() (prévia) → foneApply(). Nada muda nas listas antes do foneApply.
+const FONE_MODES = ["equilibrado", "noticias", "favoritos", "seguir", "novo", "surpresa", "grandes", "garimpo"];
+const heardRecent = (days) => state.episodes.filter((x) => x.status === "done" && x.done_at && Date.now() - new Date(x.done_at) < days * DAY);
+const epAge = (e) => { const t = Date.parse(e.pub_date || e.saved_at || ""); return isNaN(t) ? 9999 : (Date.now() - t) / DAY; };
+const inFone = () => new Set((state.lists || []).filter((l) => ["natacao", "corrida", "pedal"].includes(l.slug)).flatMap((l) => (l.fila_list_items || []).map((i) => i.episode_id)));
+// só entra o que dá pra baixar, tem duração, não venceu, não está em outra lista de treino e não foi começado (o fone toca do início)
+function fonePool() {
+  const out = inFone();
+  return state.episodes.filter((e) => ["queue", "inbox"].includes(e.status) && !out.has(e.id) && e.platform !== "youtube" && (e.audio_url || e.url || e.apple_url)
+    && e.duration_sec > 120 && e.priority !== -1 && validity(e).cls !== "old" && (e.playhead_sec || 0) < e.duration_sec * 0.2);
+}
+// Assuntos (estantes): "seguir" = os que você mais ouviu nos últimos 30 dias, comparado com o quanto aparecem na Fila; "novo" = os que você quase não ouve
+function foneTopics() {
+  const pool = fonePool(), heard = heardRecent(30), cnt = (a) => { const c = {}; a.forEach((e) => new Set(e.shelves || []).forEach((k) => (c[k] = (c[k] || 0) + 1))); return c; };
+  const o = cnt(pool), h = cnt(heard), nO = Math.max(1, pool.length), nH = Math.max(1, heard.length);
+  const rows = Object.entries(o).filter(([, n]) => n >= 6).map(([k, n]) => ({ k, n, h: h[k] || 0, lift: ((h[k] || 0) / nH) / (n / nO) }));
+  const seguir = rows.filter((r) => r.h >= 2).sort((a, b) => b.h * Math.sqrt(b.lift) - a.h * Math.sqrt(a.lift)).slice(0, 12);
+  const top = new Set(seguir.map((r) => r.k));
+  const novo = rows.filter((r) => !top.has(r.k) && r.lift < 0.5).sort((a, b) => a.lift - b.lift || b.n - a.n).slice(0, 20);
+  const f = (r) => ({ topic: r.k, open: r.n, heard: r.h });
+  return { seguir: seguir.map(f), novo: novo.map(f) };
+}
+function fonePlan({ min, count = 0, mode = "equilibrado", topic = "", avoid = [] }) {
+  if (!FONE_MODES.includes(mode)) mode = "equilibrado";
+  state._queueClusters ||= clusters(state.episodes.filter((e) => e.status === "queue" || e.status === "listening"));
+  const T = min * 60, skip = new Set(avoid), all = fonePool(), h90 = {}, notes = [];
+  heardRecent(90).forEach((x) => (h90[x.show_title] = (h90[x.show_title] || 0) + 1));
+  const af = affinity(), often = (e) => (af.sh[e.show_title] || 0) > 0 || (h90[e.show_title] || 0) > 1;
+  const iv = (e) => intensity(e).v, has = (e, k) => (e.shelves || []).includes(k);
+  let pool = all, score = iv, why = () => "", noise = 0.2, oneTheme = false;
+  if (mode === "noticias") {
+    // "news"/"tech" ou programa de notícias; abre a janela de dias só se faltar
+    const isNews = (e) => e.kind === "news" || e.kind === "tech" || /not[ií]cia|news/i.test(e.genre || "");
+    let d = 0; for (d of [3, 7, 14, 21]) { pool = all.filter((e) => isNews(e) && epAge(e) <= d); if (pool.length >= 25) break; }
+    score = (e) => 0.6 * Math.exp(-epAge(e) / 4) + (e.kind === "news" ? 0.15 : 0) + 0.25 * iv(e); why = (e) => ago(e.pub_date || e.saved_at).toLowerCase(); noise = 0.1;
+  } else if (mode === "favoritos") {
+    pool = all.filter((e) => af.sh[e.show_title]);
+    score = (e) => 0.5 * Math.sqrt(af.sh[e.show_title] / af.shMax) + 0.25 * iv(e) + 0.25 * Math.exp(-epAge(e) / 45); why = () => "programa que você ouve muito";
+  } else if (mode === "surpresa") {
+    const th = {}; heardRecent(90).forEach((e) => (th[e.theme] = (th[e.theme] || 0) + 1)); const mx = Math.max(1, ...Object.values(th));
+    pool = all.filter((e) => !often(e)); score = (e) => 0.3 * (1 - (th[e.theme] || 0) / mx); why = () => "programa que você quase não ouve"; noise = 1;
+  } else if (mode === "novo" || mode === "seguir") {
+    const tp = foneTopics()[mode]; oneTheme = true;
+    if (!topic) {
+      // o Fila escolhe: sorteia a ordem dos temas e fica com o primeiro que preenche bem o tempo pedido
+      const c = tp.slice(0, mode === "novo" ? 20 : 5).map((t) => t.topic).filter((t) => t !== state._foneTopic).sort(() => Math.random() - 0.5); let best = null;
+      for (const t of c) { const p = fonePlan({ min, count, mode, topic: t, avoid }), er = Math.abs(p.total - T) + (p.note ? T : 0); if (!best || er < best.er) best = { p, er }; if (!p.note) break; }
+      if (best) { state._foneTopic = best.p.topic; return best.p; }
+    }
+    pool = topic ? all.filter((e) => has(e, topic)) : [];
+    // tema novo: prefere o que não envelhece; seguir: prefere o que é mais a sua cara e mais recente
+    score = mode === "novo" ? (e) => 0.4 * iv(e) + (e.kind === "evergreen" ? 0.3 : 0) + 0.3 / Math.sqrt((e.shelves || []).length || 1) : (e) => 0.6 * iv(e) + 0.4 * Math.exp(-epAge(e) / 60);
+    why = () => topic;
+  } else if (mode === "grandes") {
+    // os longos que sempre ficam pra trás: 1 hora ou mais, com peso pra quem espera há mais tempo
+    pool = all.filter((e) => e.duration_sec >= 3600); score = (e) => 0.65 * iv(e) + 0.35 * Math.min(1, (Date.now() - new Date(e.saved_at || e.pub_date)) / DAY / 180); why = (e) => `esperando há ${Math.max(1, Math.round((Date.now() - new Date(e.saved_at || e.pub_date)) / DAY))} dias`;
+  } else if (mode === "garimpo") {
+    pool = all.filter((e) => epAge(e) > 180); score = (e) => iv(e) + (e.kind === "evergreen" ? 0.35 : 0); why = (e) => ago(e.pub_date || e.saved_at).toLowerCase(); noise = 0.35;
+  } else why = (e) => (often(e) ? e.theme : `descoberta · ${e.theme}`);
+
+  const C = pool.map((e) => ({ e, d: e.duration_sec, c: state._queueClusters?.map.get(e.id)?.label, s: score(e) + Math.random() * noise + (e.priority === 1 ? 0.5 : 0) - (skip.has(e.id) ? 1.5 : 0) }));
+  // nota do conjunto: média dos episódios, menos o quanto erra o tempo pedido, menos repetição de programa, assunto e tema
+  const val = (set) => {
+    let s = 0, d = 0, rep = 0; const sh = new Set(), cl = new Set(), th = {};
+    for (const x of set) { s += x.s; d += x.d; if (sh.has(x.e.show_title)) rep += mode === "favoritos" || oneTheme ? 0.3 : 1; sh.add(x.e.show_title);
+      if (x.c && cl.has(x.c)) rep += oneTheme ? 0.1 : 0.4; if (x.c) cl.add(x.c); th[x.e.theme] = (th[x.e.theme] || 0) + 1; }
+    if (mode === "equilibrado") for (const n of Object.values(th)) if (n > 2) rep += 0.3 * (n - 2);
+    const err = (d - T) / T;
+    return s / set.length - 5 * Math.max(0, Math.abs(err) - 0.03) - (err > 0 ? 1.5 * err : 0) - rep;
+  };
+  const build = (k) => {
+    let best = null;
+    for (let r = 0; r < (k === 1 ? 1 : 5); r++) {
+      // partidas diferentes: tudo parecido, ou um grande e o resto curto
+      const w = Array.from({ length: k }, () => (r === 0 ? 1 : 0.3 + Math.random() * 1.7)), W = w.reduce((a, b) => a + b, 0), set = [];
+      for (const x of w) { const t = (T * x) / W; let b = null, bv = -Infinity; for (const c of C) { if (set.includes(c)) continue; const v = c.s - (4 * Math.abs(c.d - t)) / T; if (v > bv) { bv = v; b = c; } } if (b) set.push(b); }
+      if (set.length < k) return best;
+      let cur = val(set);
+      for (let pass = 0; pass < 8; pass++) {
+        let moved = false;
+        for (let i = 0; i < k; i++) { let bi = null; const old = set[i]; for (const c of C) { if (set.includes(c)) continue; set[i] = c; const v = val(set); set[i] = old; if (v > cur + 1e-9) { cur = v; bi = c; } } if (bi) { set[i] = bi; moved = true; } }
+        if (!moved) break;
+      }
+      if (!best || cur > best.v) best = { set, v: cur };
+    }
+    return best;
+  };
+  let res = null;
+  if (C.length && T > 0) {
+    // a quantidade pedida manda, a não ser que estoure o tempo (ex.: 3 longos em 1h30): aí tenta com menos
+    if (count > 0) for (let k = Math.min(count, C.length); k > 0; k--) { const b = build(k); if (b && (!res || b.v > res.v)) res = b; if (res && res.set.reduce((a, x) => a + x.d, 0) <= T * 1.15) break; }
+    else for (let k = 1; k <= Math.min(8, C.length, Math.max(1, Math.ceil(min / 12))); k++) { const b = build(k); if (b) { b.v -= 0.06 * Math.abs(k - T / 2400); if (!res || b.v > res.v) res = b; } }
+  }
+  const eps = (res?.set || []).sort((a, b) => (mode === "noticias" ? epAge(a.e) - epAge(b.e) : b.s - a.s)).map((x) => x.e);
+  const total = eps.reduce((a, e) => a + e.duration_sec, 0), tm = Math.round(total / 60);
+  if (!eps.length) notes.push("Não achei nada desse tipo na Fila.");
+  else {
+    if (count && eps.length < count) notes.push(C.length < count ? `Só achei ${eps.length} desse tipo.` : `${count} desse tipo não cabem nesse tempo: ${eps.length === 1 ? "coube 1" : `couberam ${eps.length}`}.`);
+    if (Math.abs(tm - min) > Math.max(4, min * 0.1)) notes.push(`O mais perto de ${fmtMin(min)} foi ${fmtMin(tm)}.`);
+  }
+  return { mode, topic, total, note: notes.join(" "), pool: pool.length, eps: eps.map((e) => ({ id: e.id, title: e.title, show: e.show_title || "", dur: e.duration_sec, why: why(e) || "" })) };
+}
+// Põe na lista Natação. Primeiro entram os novos, só depois saem os antigos (replace): se a internet cair no meio, nada se perde.
+// Episódio sem áudio disponível é trocado por outro do mesmo tipo e duração parecida.
+async function foneApply({ ids, replace = false, target = 0, mode, topic = "" }) {
+  const byId = (id) => state.episodes.find((e) => e.id === id), added = [], failed = [], tried = new Set(ids);
+  const list = () => (state.lists.find((x) => x.slug === "natacao")?.fila_list_items || []).map((i) => i.episode_id);
+  const before = list();
+  const put = async (id) => { try { const r = await api("/lists/natacao", { episode_id: id, op: "add" }); if (r.episode?.audio_url) patchLocal(id, { audio_url: r.episode.audio_url }); added.push(id); return true; } catch (_) { return false; } };
+  for (const id of ids) {
+    if (await put(id)) continue;
+    const e = byId(id); let ok = false;
+    for (let i = 0; i < 4 && !ok; i++) {
+      const alt = fonePlan({ min: Math.max(3, Math.round((e?.duration_sec || 1800) / 60)), count: 1, mode, topic, avoid: [...tried] }).eps[0];
+      if (!alt || tried.has(alt.id)) break;
+      tried.add(alt.id); ok = await put(alt.id);
+    }
+    failed.push({ title: e?.title || "", swapped: ok });
+  }
+  const out = added.length && replace ? before : [];
+  for (const id of out) if (!added.includes(id)) await api("/lists/natacao", { episode_id: id, op: "remove" }).catch(() => {});
+  if (target) { LS.set("natMin", target); api("/lists/natacao", { op: "target", minutes: target }).catch(() => {}); }
+  state.lists = await api("/lists"); render();
+  return { added: added.length, failed };
 }
 
 // ---------- Fila automática ----------
