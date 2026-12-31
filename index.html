@@ -578,7 +578,7 @@ const hashT = new URLSearchParams(location.hash.slice(1)).get("t");
 // mantém o #t= na URL: assim "Adicionar à Tela de Início" já leva o token pro app instalado
 if (hashT) LS.set("token", hashT);
 const ILHA = new URLSearchParams(location.search).has("ilha");
-const VERSION = "2026-12-31 · 76"; // aparece no fim de Ajustes e na tela de conectar
+const VERSION = "2026-12-31 · 77"; // aparece no fim de Ajustes e na tela de conectar
 const IS_MAC = /Mac/.test(navigator.platform) && !("ontouchend" in document);
 if (ILHA) document.documentElement.classList.add("ilha");
 
@@ -2411,8 +2411,8 @@ function closeFilters() { $("#fsheet").dataset.kind = ""; $("#fsheet").classList
 const TR = new Map(); // id → {state, segments, source, open, q, all}
 const fmtT = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
 function trHtml(e) {
-  const r = TR.get(e.id);
-  if (!r) return `<button class="btn small" data-act="tr-load" data-id="${e.id}">Ver transcrição</button>`;
+  const r = TR.get(e.id), copy = `<button class="btn small" data-act="tr-copy" data-id="${e.id}">${I.copy}Copiar transcrição</button>`;
+  if (!r) return `<div class="wrap"><button class="btn small" data-act="tr-load" data-id="${e.id}">Ver transcrição</button>${e.transcript_state === "ready" ? copy : ""}</div>`;
   if (r.loading) return `<button class="btn small busy" disabled>Procurando transcrição…</button>`;
   if (r.state !== "ready") {
     const msg = { requested: "Na fila do Mac. Fica pronta alguns minutos depois que o Fila Ilha pegar (com o Mac ligado).", working: "O Mac está transcrevendo agora…", failed: "O Mac não conseguiu transcrever este episódio." }[r.state];
@@ -2424,7 +2424,7 @@ function trHtml(e) {
   const shown = r.all || q ? segs : segs.slice(0, 14);
   const hl = (x) => { const t = esc(x); if (!q) return t; const i = x.toLowerCase().indexOf(q); return i < 0 ? t : esc(x.slice(0, i)) + "<mark>" + esc(x.slice(i, i + q.length)) + "</mark>" + esc(x.slice(i + q.length)); };
   let lastSp = "";
-  return `<input class="chip tr-q" type="search" placeholder="Buscar na transcrição" value="${esc(r.q || "")}" data-trq="${e.id}">
+  return `<div class="wrap" style="margin:0 0 10px">${copy}</div><input class="chip tr-q" type="search" placeholder="Buscar na transcrição" value="${esc(r.q || "")}" data-trq="${e.id}">
     ${shown.map((g) => { const sp = g.s && g.s !== lastSp ? (lastSp = g.s) : ""; return g.t >= 0
       ? `<div class="tr-seg"><button class="tt" data-act="tr-seek" data-id="${e.id}" data-t="${g.t}">${fmtT(g.t)}</button><div>${sp ? `<span class="sp">${esc(sp)}</span>` : ""}${hl(g.x)}</div></div>`
       : `<div class="tr-seg nt"><div>${hl(g.x)}</div></div>`; }).join("") || `<div class="hint">Nada encontrado.</div>`}
@@ -2496,7 +2496,7 @@ function researchHtml(e) {
     : st === "working" ? "O Mac está transcrevendo agora. Vai pro Notion quando terminar."
     : "Na fila do Mac. Fica pronta alguns minutos depois que o Fila Ilha pegar (com o Mac ligado) e vai sozinha pro Notion.";
   return `<div class="es-sec"><div class="es-lbl">Pesquisa</div><div class="hint" style="margin:0 0 8px">${msg}</div><div class="wrap">
-    ${st === "ready" ? `<button class="btn small" data-act="tr-copy" data-id="${e.id}">${I.copy}Copiar transcrição</button>` : st === "failed" ? `<button class="btn small" data-act="tr-keep" data-id="${e.id}">${I.restore}Tentar de novo</button>` : `<button class="btn small" data-act="tr-keep" data-id="${e.id}">${I.restore}Atualizar</button>`}</div></div>`;
+    ${st === "ready" ? "" : st === "failed" ? `<button class="btn small" data-act="tr-keep" data-id="${e.id}">${I.restore}Tentar de novo</button>` : `<button class="btn small" data-act="tr-keep" data-id="${e.id}">${I.restore}Atualizar</button>`}</div></div>`;
 }
 async function trText(id) {
   let r = TR.get(id); if (r?.state !== "ready") { r = await api(`/episodes/${id}/transcript`); if (r.state === "ready") TR.set(id, r); }
