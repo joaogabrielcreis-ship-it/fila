@@ -529,6 +529,33 @@ button.pill::before{content:"";position:absolute;inset:-12px -4px;border-radius:
 .via-row .track{grid-column:2/4;height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin:4px 0 2px}.via-row .fill{height:100%;border-radius:4px;background:linear-gradient(90deg in oklch,#ff9a5a,var(--accent))}.via-row:has(.track) .e{grid-row:span 3;align-self:start}
 .via-row b{font-size:16px}.via-row .h{font-weight:600;text-align:right}
 .via-row small{color:var(--muted);font-size:13px;grid-column:2/4}
+/* ---------- iPad e telas largas ----------
+   Em pé (720+): folhas e cartão da Inbox maiores. Deitado (1000+): menu na lateral, mais colunas e o episódio num painel
+   ao lado da lista, sem cobrir nada (JS: WIDE, sideKeep). O iPhone não passa por aqui. */
+@media (min-width:720px) and (min-height:600px){
+  .sheet{width:min(calc(100% - 40px),640px)}
+  #asheet{width:420px}
+  .tri,.pick-wrap{max-width:640px}
+  .tc-art{height:230px}.tc-title{font-size:24px}.tc-desc{font-size:16px;max-height:8.7em}
+}
+@media (min-width:1000px){
+  body{--rail:calc(env(safe-area-inset-left) + 104px);--side:0px}
+  body.ep-open{--side:calc(clamp(380px,36vw,520px) + env(safe-area-inset-right))}
+  header{padding-left:calc(var(--rail) + 12px);padding-right:calc(var(--side) + 24px)}
+  main{padding-left:calc(var(--rail) + 8px);padding-right:calc(var(--side) + 20px);padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+  main,.top,#filterbar{max-width:none}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,305px),1fr))}
+  .grid:has(>.panel){grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}
+  .tabbar{left:calc(env(safe-area-inset-left) + 14px);top:50%;bottom:auto;transform:translateY(-50%);width:78px;height:auto;flex-direction:column;padding:7px;gap:6px;border-radius:32px}
+  .tabbar button{flex:none;width:64px;height:64px;border-radius:25px}
+  .player{left:calc((100% + var(--rail) - var(--side)) / 2);width:min(calc(100% - var(--rail) - var(--side) - 32px),620px);bottom:max(16px, env(safe-area-inset-bottom))}
+  body.has-player main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+  #esheet{z-index:28;left:auto;right:calc(env(safe-area-inset-right) + 14px);top:calc(env(safe-area-inset-top) + 14px);bottom:max(14px, env(safe-area-inset-bottom));width:calc(clamp(380px,36vw,520px) - 14px);max-height:none;transform:translateX(calc(100% + 40px))}
+  #esheet.show{transform:none}
+  #esheet .es-grab{display:none}#esheet .es-h{padding-top:18px}
+  body.ep-open:not(:has(.sheet.show:not(#esheet))) .scrim{opacity:0;pointer-events:none}
+  .card.sel{outline:2px solid var(--accent);outline-offset:-2px}
+}
 </style>
 </head>
 <body>
@@ -578,7 +605,7 @@ const hashT = new URLSearchParams(location.hash.slice(1)).get("t");
 // mantém o #t= na URL: assim "Adicionar à Tela de Início" já leva o token pro app instalado
 if (hashT) LS.set("token", hashT);
 const ILHA = new URLSearchParams(location.search).has("ilha");
-const VERSION = "2026-12-31 · 77"; // aparece no fim de Ajustes e na tela de conectar
+const VERSION = "2027-01-01 · 78"; // aparece no fim de Ajustes e na tela de conectar
 const IS_MAC = /Mac/.test(navigator.platform) && !("ontouchend" in document);
 if (ILHA) document.documentElement.classList.add("ilha");
 
@@ -2396,6 +2423,7 @@ function render() {
   $("#main").innerHTML = ({ inbox: viewInbox, queue: viewQueue, done: viewDone, watch: viewWatch, pick: viewPick, settings: viewSettings, archive: viewArchive, search: viewSearch }[state.tab] || viewQueue)();
   if (_staggerKey !== sk) { _staggerKey = sk; stagger($("#main")); } else swapMark($("#main"), snap);
   $("#main").querySelectorAll(".grid").forEach((g) => g.classList.toggle("densegrid", state.dense));
+  markSel();
   const db = $("#btn-dense"), dk = state.dense ? "e" : "c"; if (db.dataset.ico !== dk) { if (db.dataset.ico) db.classList.add("swap"); db.dataset.ico = dk; db.innerHTML = state.dense ? I.expand : I.compact; } db.title = state.dense ? "Visão normal" : "Visão compacta";
   db.style.display = ["queue", "inbox", "archive"].includes(state.tab) ? "" : "none";
   const fsh = $("#fsheet"), fk = fsh.dataset.kind || "";
@@ -2405,7 +2433,7 @@ function render() {
 }
 
 // ---------- add sheet ----------
-function closeFilters() { $("#fsheet").dataset.kind = ""; $("#fsheet").classList.remove("show"); $("#scrim").classList.remove("show"); }
+function closeFilters() { $("#fsheet").dataset.kind = ""; $("#fsheet").classList.remove("show"); if (!state.ep) $("#scrim").classList.remove("show"); }
 // ---------- detalhe do episódio: folha de baixo (em vez de expandir o card) ----------
 // ---------- transcrição: do RSS do programa ou feita no Mac (Fila Ilha) ----------
 const TR = new Map(); // id → {state, segments, source, open, q, all}
@@ -2571,6 +2599,15 @@ function epSheet(e) {
     <div class="grow"></div>${["queue", "inbox"].includes(mode) ? `<button class="mini" style="width:44px;height:44px" data-act="archive" data-id="${e.id}" aria-label="Arquivar" title="Arquivar">${I.archive}</button>` : ""}${main}
   </div>`;
 }
+// Tela larga (iPad deitado, computador): o episódio abre num painel ao lado e a lista continua viva.
+const WIDE = matchMedia("(min-width:1000px)");
+function markSel() { document.querySelectorAll(".card.sel").forEach((c) => c.classList.remove("sel")); if (state.ep) document.querySelectorAll(`#main .card[data-ep="${state.ep}"]`).forEach((c) => c.classList.add("sel")); }
+// Abrir/fechar o painel muda o número de colunas: segura o episódio tocado no mesmo lugar da tela.
+function sideKeep(id, fn) {
+  const at = () => { const c = WIDE.matches && id && document.querySelector(`#main [data-ep="${id}"]`); return c ? c.getBoundingClientRect().top : null; };
+  const a = at(); fn(); const b = at();
+  if (a !== null && b !== null && a > -200 && a < innerHeight && Math.abs(a - b) > 1) window.scrollBy(0, b - a);
+}
 function renderEp() {
   const el = $("#esheet"), e = state.ep && (state.episodes.find((x) => x.id === state.ep) || EPS.get(state.ep));
   if (!e) return closeEp();
@@ -2636,11 +2673,12 @@ function growFrom(sheet, id) {
 async function openEp(id) {
   const e = state.episodes.find((x) => x.id === id) || EPS.get(id); if (!e) return;
   closeFilters(); state.ep = id; renderEp();
-  $("#esheet").style.transform = ""; haptic(); growFrom($("#esheet"), id) || $("#esheet").classList.add("show"); $("#scrim").classList.add("show");
+  $("#esheet").style.transform = ""; haptic(); (!WIDE.matches && growFrom($("#esheet"), id)) || $("#esheet").classList.add("show"); $("#scrim").classList.add("show");
+  sideKeep(id, () => document.body.classList.add("ep-open")); markSel();
   if (e.description === undefined || (e.status === "done" && !e.listens)) { const d = await api(`/episodes/${id}`).catch(() => ({})); e.description = d.description || e.description || ""; if (d.listens) { e.listens = d.listens; if (d.listen_count) e.listen_count = d.listen_count; } if (state.ep === id) renderEp(); }
 }
 function closeEp() {
-  flushNote(); state.ep = null; const el = $("#esheet"); el.classList.remove("show"); el.dataset.id = ""; if (!$("#fsheet").classList.contains("show") && !$("#sheet").classList.contains("show")) $("#scrim").classList.remove("show"); }
+  flushNote(); const was = state.ep; state.ep = null; sideKeep(was, () => document.body.classList.remove("ep-open")); markSel(); const el = $("#esheet"); el.classList.remove("show"); el.dataset.id = ""; if (!$("#fsheet").classList.contains("show") && !$("#sheet").classList.contains("show")) $("#scrim").classList.remove("show"); }
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { if ($("#asheet").classList.contains("show")) return closeActions(); if (state.ep) closeEp(); } });
 // ---------- tocar e segurar num episódio: menu de ações rápidas ----------
 function openActions(id) {
@@ -2697,7 +2735,7 @@ document.addEventListener("load", (ev) => { if (ev.target.tagName === "IMG") ev.
   const closeOf = { asheet: () => closeActions(), esheet: () => closeEp(), fsheet: () => closeFilters(), sheet: () => openSheet(false) };
   let d = null;
   document.addEventListener("touchstart", (ev) => {
-    const sh = ev.target.closest(".sheet.show"); if (!sh || ev.touches.length !== 1) return;
+    const sh = ev.target.closest(".sheet.show"); if (!sh || ev.touches.length !== 1 || (sh.id === "esheet" && WIDE.matches)) return;
     if (ev.target.closest("input,textarea,select")) return;
     const sc = ev.target.closest(".es-body,.fs-scroll");
     d = { sh, sc, y0: ev.touches[0].clientY, x0: ev.touches[0].clientX, t0: Date.now(), dy: 0, on: false };
@@ -2725,11 +2763,11 @@ document.addEventListener("load", (ev) => { if (ev.target.tagName === "IMG") ev.
 })();
 function openSheet(show) {
   if (!show) closeFilters();
-  $("#sheet").classList.toggle("show", show); $("#scrim").classList.toggle("show", show);
+  $("#sheet").classList.toggle("show", show); $("#scrim").classList.toggle("show", show || !!state.ep);
   if (show) { haptic(); setTimeout(() => $("#add-url").focus(), 250); } else $("#add-url").blur();
 }
 $("#btn-add").onclick = () => openSheet(true);
-$("#scrim").onclick = () => { closeActions(); closeEp(); openSheet(false); };
+$("#scrim").onclick = () => { closeActions(); if (!WIDE.matches) closeEp(); openSheet(false); };
 $("#sheet-cancel").onclick = () => openSheet(false);
 $("#sheet-paste").onclick = async () => { try { $("#add-url").value = await navigator.clipboard.readText(); } catch { toast("Cole com toque longo no campo"); } };
 $("#sheet-send").onclick = async () => {
